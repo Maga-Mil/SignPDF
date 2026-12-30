@@ -31,97 +31,8 @@ class MainForm : Form
         _view.ViewChanged += (_, _) => UpdateState();
         _view.ArmedChanged += (_, _) => { SyncList(); UpdateState(); };
 
-        // ліва панель — бібліотека
-        var side = new Panel
-        {
-            Dock = DockStyle.Left,
-            Width = S(210),
-            BackColor = Color.White
-        };
-
-        _list.Dock = DockStyle.Fill;
-        _list.BorderStyle = BorderStyle.None;
-        _list.DrawMode = DrawMode.OwnerDrawFixed;
-        _list.ItemHeight = S(92);
-        _list.IntegralHeight = false;
-        _list.DrawItem += DrawItem;
-        _list.SelectedIndexChanged += (_, _) => { if (!_syncing) Arm(_list.SelectedIndex); };
-        _list.MouseDown += ListMouseDown;
-
-        var add = new Button
-        {
-            Text = "+ Додати підпис…",
-            Dock = DockStyle.Bottom,
-            Height = S(38),
-            FlatStyle = FlatStyle.System
-        };
-        add.Click += (_, _) => AddDialog();
-
-        _hint.Dock = DockStyle.Bottom;
-        _hint.Height = S(100);
-        _hint.Padding = new Padding(S(8), S(6), S(8), S(4));
-        _hint.ForeColor = Color.DimGray;
-
-        side.Controls.Add(_list);
-        side.Controls.Add(_hint);
-        side.Controls.Add(add);
-
-        // верхня панель
-        _bar.GripStyle = ToolStripGripStyle.Hidden;
-        _bar.Padding = new Padding(S(4), S(3), S(4), S(3));
-        _bar.ImageScalingSize = new Size(S(16), S(16));
-        Button("Відкрити", "Ctrl+O", (_, _) => OpenDialog());
-        _saveButton = Button("Зберегти", "Ctrl+S — перезаписати цей самий файл", (_, _) => SaveSame());
-        _saveButton.Font = new Font(Font, FontStyle.Bold);
-        _saveAsButton = Button("Зберегти як…", "Ctrl+Shift+S", (_, _) => SaveAs());
-        _bar.Items.Add(new ToolStripSeparator());
-        Button(" − ", "Зменшити (Ctrl+колесо)", (_, _) => _view.ZoomBy(1 / 1.2f));
-        Button(" + ", "Збільшити (Ctrl+колесо)", (_, _) => _view.ZoomBy(1.2f));
-        Button("По ширині", "Ctrl+0", (_, _) => _view.FitWidth());
-        _bar.Items.Add(new ToolStripSeparator());
-        _bar.Items.Add(_pageLabel);
-        _bar.Items.Add(new ToolStripSeparator());
-        _dpiButton.DisplayStyle = ToolStripItemDisplayStyle.Text;
-        foreach (int dpi in new[] { 150, 200, 300, 600, 0 })
-        {
-            var item = new ToolStripMenuItem(dpi == 0 ? "Без зменшення (найбільший файл)" : $"{dpi} dpi")
-            {
-                Tag = dpi
-            };
-            item.Click += (_, _) => { Library.Dpi = dpi; UpdateState(); };
-            _dpiButton.DropDownItems.Add(item);
-        }
-        _dpiButton.DropDownOpening += (_, _) => { foreach (ToolStripMenuItem option in _dpiButton.DropDownItems) option.Checked = (int)option.Tag == Library.Dpi; };
-        _bar.Items.Add(_dpiButton);
-        _bar.Items.Add(new ToolStripSeparator());
-        var raster = new CheckBox
-        {
-            Text = "Сторінку в зображення",
-            AutoSize = true,
-            BackColor = Color.Transparent,
-            Checked = Library.Rasterize
-        };
-        raster.CheckedChanged += (_, _) => { Library.Rasterize = raster.Checked; _view.Focus(); };
-        var rasterHost = new ToolStripControlHost(raster)
-        {
-            ToolTipText = "Під час збереження кожна підписана сторінка стане суцільним зображенням:\nпідпис не можна витягти окремою картинкою, але й текст сторінки вже не виділити."
-        };
-        _bar.Items.Add(rasterHost);
-
-        var menu = new ToolStripDropDownButton("Налаштування")
-        {
-            Alignment = ToolStripItemAlignment.Right
-        };
-        _shellItem = new ToolStripMenuItem("Пункт «Підписати PDF» у меню правого кліку");
-        _shellItem.Click += (_, _) => ToggleShell();
-        menu.DropDownItems.Add(_shellItem);
-        menu.DropDownItems.Add("Відкрити папку з підписами", null, (_, _) => Process.Start(new ProcessStartInfo(Library.Folder) { UseShellExecute = true }));
-        menu.DropDownOpening += (_, _) =>
-        {
-            _shellItem.Checked = Shell.IsRegistered;
-        };
-        _bar.Items.Add(menu);
-
+        Panel side = BuildSidePanel();
+        BuildToolbar();
         Controls.Add(_view);
         Controls.Add(side);
         Controls.Add(_bar);
@@ -131,19 +42,7 @@ class MainForm : Form
 
         ReloadLibrary(null);
         UpdateState();
-        Shown += (_, _) =>
-        {
-            if (file != null) OpenFile(file);
-            _view.Focus();
-            Shell.FixPathIfMoved();
-            if (Settings.Get("app.asked", "") == "")
-            {
-                Settings.Set("app.asked", "1");
-                if (!Shell.IsRegistered && Ask("Додати пункт «Підписати PDF» у меню правого кліку на PDF-файлах?\n\nПрава адміністратора не потрібні. Вимкнути можна в «Налаштуваннях».", MessageBoxButtons.YesNo) == DialogResult.Yes)
-                    ToggleShell();
-            }
-            _view.Focus();
-        };
+        Shown += (_, _) => OnFirstShown(file);
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
@@ -183,18 +82,126 @@ class MainForm : Form
     private readonly PdfView _view;
     private readonly ListBox _list = new();
     private readonly ToolStrip _bar = new();
-    private readonly ToolStripButton _saveButton, _saveAsButton;
     private readonly ToolStripLabel _pageLabel = new();
     private readonly ToolStripDropDownButton _dpiButton = new();
-    private readonly ToolStripMenuItem _shellItem;
     private readonly Label _hint = new();
     private readonly float _scale;           // масштаб DPI
 
+    private ToolStripButton _saveButton, _saveAsButton;
     private PdfDoc _doc;
     private string _path, _password;
     private bool _syncing;
 
     private int S(int px) => (int)Math.Round(px * _scale);
+
+    // ---------- побудова вікна ----------
+
+    /// <summary>Ліва панель — бібліотека підписів.</summary>
+    private Panel BuildSidePanel()
+    {
+        var side = new Panel
+        {
+            Dock = DockStyle.Left,
+            Width = S(210),
+            BackColor = Color.White
+        };
+
+        _list.Dock = DockStyle.Fill;
+        _list.BorderStyle = BorderStyle.None;
+        _list.DrawMode = DrawMode.OwnerDrawFixed;
+        _list.ItemHeight = S(92);
+        _list.IntegralHeight = false;
+        _list.DrawItem += DrawItem;
+        _list.SelectedIndexChanged += (_, _) => { if (!_syncing) Arm(_list.SelectedIndex); };
+        _list.MouseDown += ListMouseDown;
+
+        var add = new Button
+        {
+            Text = "+ Додати підпис…",
+            Dock = DockStyle.Bottom,
+            Height = S(38),
+            FlatStyle = FlatStyle.System
+        };
+        add.Click += (_, _) => AddDialog();
+
+        _hint.Dock = DockStyle.Bottom;
+        _hint.Height = S(100);
+        _hint.Padding = new Padding(S(8), S(6), S(8), S(4));
+        _hint.ForeColor = Color.DimGray;
+
+        side.Controls.Add(_list);
+        side.Controls.Add(_hint);
+        side.Controls.Add(add);
+        return side;
+    }
+
+    private void BuildToolbar()
+    {
+        _bar.GripStyle = ToolStripGripStyle.Hidden;
+        _bar.Padding = new Padding(S(4), S(3), S(4), S(3));
+        _bar.ImageScalingSize = new Size(S(16), S(16));
+        Button("Відкрити", "Ctrl+O", (_, _) => OpenDialog());
+        _saveButton = Button("Зберегти", "Ctrl+S — перезаписати цей самий файл", (_, _) => SaveSame());
+        _saveButton.Font = new Font(Font, FontStyle.Bold);
+        _saveAsButton = Button("Зберегти як…", "Ctrl+Shift+S", (_, _) => SaveAs());
+        _bar.Items.Add(new ToolStripSeparator());
+        Button(" − ", "Зменшити (Ctrl+колесо)", (_, _) => _view.ZoomBy(1 / 1.2f));
+        Button(" + ", "Збільшити (Ctrl+колесо)", (_, _) => _view.ZoomBy(1.2f));
+        Button("По ширині", "Ctrl+0", (_, _) => _view.FitWidth());
+        _bar.Items.Add(new ToolStripSeparator());
+        _bar.Items.Add(_pageLabel);
+        _bar.Items.Add(new ToolStripSeparator());
+        FillDpiMenu();
+        _bar.Items.Add(_dpiButton);
+        _bar.Items.Add(new ToolStripSeparator());
+        _bar.Items.Add(CreateRasterOption());
+        _bar.Items.Add(CreateSettingsMenu());
+    }
+
+    private void FillDpiMenu()
+    {
+        _dpiButton.DisplayStyle = ToolStripItemDisplayStyle.Text;
+        foreach (int dpi in new[] { 150, 200, 300, 600, 0 })
+        {
+            var item = new ToolStripMenuItem(dpi == 0 ? "Без зменшення (найбільший файл)" : $"{dpi} dpi")
+            {
+                Tag = dpi
+            };
+            item.Click += (_, _) => { Library.Dpi = dpi; UpdateState(); };
+            _dpiButton.DropDownItems.Add(item);
+        }
+        _dpiButton.DropDownOpening += (_, _) => { foreach (ToolStripMenuItem option in _dpiButton.DropDownItems) option.Checked = (int)option.Tag == Library.Dpi; };
+    }
+
+    private ToolStripControlHost CreateRasterOption()
+    {
+        var raster = new CheckBox
+        {
+            Text = "Сторінку в зображення",
+            AutoSize = true,
+            BackColor = Color.Transparent,
+            Checked = Library.Rasterize
+        };
+        raster.CheckedChanged += (_, _) => { Library.Rasterize = raster.Checked; _view.Focus(); };
+        return new ToolStripControlHost(raster)
+        {
+            ToolTipText = "Під час збереження кожна підписана сторінка стане суцільним зображенням:\nпідпис не можна витягти окремою картинкою, але й текст сторінки вже не виділити."
+        };
+    }
+
+    private ToolStripDropDownButton CreateSettingsMenu()
+    {
+        var menu = new ToolStripDropDownButton("Налаштування")
+        {
+            Alignment = ToolStripItemAlignment.Right
+        };
+        var shellItem = new ToolStripMenuItem("Пункт «Підписати PDF» у меню правого кліку");
+        shellItem.Click += (_, _) => ToggleShell();
+        menu.DropDownItems.Add(shellItem);
+        menu.DropDownItems.Add("Відкрити папку з підписами", null, (_, _) => Process.Start(new ProcessStartInfo(Library.Folder) { UseShellExecute = true }));
+        menu.DropDownOpening += (_, _) => shellItem.Checked = Shell.IsRegistered;
+        return menu;
+    }
 
     private ToolStripButton Button(string text, string tip, EventHandler click)
     {
@@ -207,6 +214,22 @@ class MainForm : Form
         _bar.Items.Add(button);
         return button;
     }
+
+    private void OnFirstShown(string file)
+    {
+        if (file != null) OpenFile(file);
+        _view.Focus();
+        Shell.FixPathIfMoved();
+        if (Settings.Get("app.asked", "") == "")
+        {
+            Settings.Set("app.asked", "1");
+            if (!Shell.IsRegistered && Ask("Додати пункт «Підписати PDF» у меню правого кліку на PDF-файлах?\n\nПрава адміністратора не потрібні. Вимкнути можна в «Налаштуваннях».", MessageBoxButtons.YesNo) == DialogResult.Yes)
+                ToggleShell();
+        }
+        _view.Focus();
+    }
+
+    // ---------- стан вікна ----------
 
     private void UpdateState()
     {

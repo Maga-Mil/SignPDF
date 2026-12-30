@@ -255,7 +255,7 @@ class PdfDoc : IDisposable
             IntPtr obj = Native.FPDFPageObj_NewImageObj(_doc);
             if (!PageImage.Load(obj, bmp)) throw new InvalidDataException("Не вдалося вставити зображення сторінки.");
             PointD tl = ToPage(page, 0, 0), br = ToPage(page, 1, 1), bl = ToPage(page, 0, 1);
-            Native.FPDFImageObj_SetMatrix(obj, br.X - bl.X, br.Y - bl.Y, tl.X - bl.X, tl.Y - bl.Y, bl.X, bl.Y);
+            SetCorners(obj, tl, br, bl);
             Native.FPDFPage_InsertObject(page, obj);
             if (Native.FPDFPage_GenerateContent(page) == 0) throw new InvalidDataException($"Не вдалося оновити сторінку {index + 1}.");
         }
@@ -334,18 +334,7 @@ class PdfDoc : IDisposable
             foreach (Stamp stamp in stamps)
             {
                 IntPtr obj = Native.FPDFPageObj_NewImageObj(_doc);
-                using (Bitmap img = Library.ForDpi(stamp.Signature.Image, stamp.Rect.Width, dpi))
-                {
-                    BitmapData data = img.LockBits(new Rectangle(0, 0, img.Width, img.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
-                    try
-                    {
-                        IntPtr src = Native.FPDFBitmap_CreateEx(img.Width, img.Height, 4 /*BGRA*/, data.Scan0, data.Stride);
-                        int ok = Native.FPDFImageObj_SetBitmap(IntPtr.Zero, 0, obj, src);
-                        Native.FPDFBitmap_Destroy(src);
-                        if (ok == 0) throw new InvalidDataException("Не вдалося вставити зображення підпису.");
-                    }
-                    finally { img.UnlockBits(data); }
-                }
+                SetSignatureImage(obj, stamp, dpi);
 
                 // Три кути прямокутника -> координати сторінки. Враховує /Rotate та CropBox.
                 SizeF size = PageSizes[index];
@@ -353,29 +342,54 @@ class PdfDoc : IDisposable
                 PointD tl = ToPage(page, corners[0].X / size.Width, corners[0].Y / size.Height);
                 PointD br = ToPage(page, corners[2].X / size.Width, corners[2].Y / size.Height);
                 PointD bl = ToPage(page, corners[3].X / size.Width, corners[3].Y / size.Height);
-                Native.FPDFImageObj_SetMatrix(obj, br.X - bl.X, br.Y - bl.Y, tl.X - bl.X, tl.Y - bl.Y, bl.X, bl.Y);
-                if (!flatten) { Native.FPDFPage_InsertObject(page, obj); continue; }
-
-                IntPtr annot = Native.FPDFPage_CreateAnnot(page, 13 /*STAMP*/);
-                PointD tr;
-                tr.X = br.X + tl.X - bl.X; tr.Y = br.Y + tl.Y - bl.Y;
-                var box = new Native.FsRectF
-                {
-                    Left = (float)Math.Min(Math.Min(bl.X, tr.X), Math.Min(tl.X, br.X)),
-                    Right = (float)Math.Max(Math.Max(bl.X, tr.X), Math.Max(tl.X, br.X)),
-                    Bottom = (float)Math.Min(Math.Min(bl.Y, tr.Y), Math.Min(tl.Y, br.Y)),
-                    Top = (float)Math.Max(Math.Max(bl.Y, tr.Y), Math.Max(tl.Y, br.Y))
-                };
-                Native.FPDFAnnot_SetRect(annot, ref box);
-                Native.FPDFAnnot_SetFlags(annot, 4 /*PRINT*/);
-                Native.FPDFAnnot_AppendObject(annot, obj);
-                Native.FPDFPage_CloseAnnot(annot);
+                SetCorners(obj, tl, br, bl);
+                if (flatten) AddAsAnnotation(page, obj, tl, br, bl);
+                else Native.FPDFPage_InsertObject(page, obj);
             }
             if (flatten) Native.FPDFPage_Flatten(page, 0);
             else if (Native.FPDFPage_GenerateContent(page) == 0)
                 throw new InvalidDataException($"Не вдалося оновити сторінку {index + 1}.");
         }
         finally { Native.FPDF_ClosePage(page); }
+    }
+
+    private static void SetSignatureImage(IntPtr obj, Stamp stamp, int dpi)
+    {
+        using Bitmap img = Library.ForDpi(stamp.Signature.Image, stamp.Rect.Width, dpi);
+        BitmapData data = img.LockBits(new Rectangle(0, 0, img.Width, img.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+        try
+        {
+            IntPtr src = Native.FPDFBitmap_CreateEx(img.Width, img.Height, 4 /*BGRA*/, data.Scan0, data.Stride);
+            int ok = Native.FPDFImageObj_SetBitmap(IntPtr.Zero, 0, obj, src);
+            Native.FPDFBitmap_Destroy(src);
+            if (ok == 0) throw new InvalidDataException("Не вдалося вставити зображення підпису.");
+        }
+        finally { img.UnlockBits(data); }
+    }
+
+    /// <summary>Розтягує зображення на паралелограм, заданий трьома кутами в координатах сторінки.</summary>
+    private static void SetCorners(IntPtr obj, PointD tl, PointD br, PointD bl)
+    {
+        Native.FPDFImageObj_SetMatrix(obj, br.X - bl.X, br.Y - bl.Y, tl.X - bl.X, tl.Y - bl.Y, bl.X, bl.Y);
+    }
+
+    /// <summary>Кладе зображення в анотацію-штамп; далі її вливає у вміст FPDFPage_Flatten.</summary>
+    private static void AddAsAnnotation(IntPtr page, IntPtr obj, PointD tl, PointD br, PointD bl)
+    {
+        IntPtr annot = Native.FPDFPage_CreateAnnot(page, 13 /*STAMP*/);
+        PointD tr;
+        tr.X = br.X + tl.X - bl.X; tr.Y = br.Y + tl.Y - bl.Y;
+        var box = new Native.FsRectF
+        {
+            Left = (float)Math.Min(Math.Min(bl.X, tr.X), Math.Min(tl.X, br.X)),
+            Right = (float)Math.Max(Math.Max(bl.X, tr.X), Math.Max(tl.X, br.X)),
+            Bottom = (float)Math.Min(Math.Min(bl.Y, tr.Y), Math.Min(tl.Y, br.Y)),
+            Top = (float)Math.Max(Math.Max(bl.Y, tr.Y), Math.Max(tl.Y, br.Y))
+        };
+        Native.FPDFAnnot_SetRect(annot, ref box);
+        Native.FPDFAnnot_SetFlags(annot, 4 /*PRINT*/);
+        Native.FPDFAnnot_AppendObject(annot, obj);
+        Native.FPDFPage_CloseAnnot(annot);
     }
 
     private static PointD ToPage(IntPtr page, double relativeX, double relativeY)

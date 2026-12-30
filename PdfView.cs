@@ -198,52 +198,19 @@ class PdfView : ScrollableControl
         Focus();
         if (_doc == null) return;
         if (e.Button == MouseButtons.Right && _armed != null) { Armed = null; return; }
-        PointF pt;
-        if (e.Button == MouseButtons.Left && _armed != null)
-        {
-            int page = PageAt(e.Location, false, out pt);
-            if (page < 0) return;
-            float width = Math.Min(_armed.WidthMm * PtPerMm, _doc.PageSizes[page].Width), height = width * _armed.Aspect;
-            var stamp = new Stamp
-            {
-                Page = page,
-                Signature = _armed,
-                Rect = new RectangleF(pt.X - width / 2, pt.Y - height / 2, width, height),
-                Angle = _armedAngle
-            };
-            Stamps.Add(stamp);
-            if ((ModifierKeys & Keys.Control) == 0) Armed = null;   // Ctrl — ставити далі
-            _selected = stamp;
-            _drag = Drag.Move;
-            _grab = new PointF(width / 2, height / 2);
-            Invalidate();
-            Changed(this, EventArgs.Empty);
-            return;
-        }
+        if (e.Button == MouseButtons.Left && _armed != null) { PlaceStamp(e.Location); return; }
         Stamp hit = HitTest(e.Location, out Drag part);
         _selected = hit;
         Invalidate();
         Changed(this, EventArgs.Empty);
         if (hit != null)
         {
-            pt = ToPt(hit.Page, e.Location);
+            PointF pt = ToPt(hit.Page, e.Location);
             _grab = new PointF(pt.X - hit.Rect.X, pt.Y - hit.Rect.Y);
             if (e.Button == MouseButtons.Left) _drag = part;
-            if (e.Button == MouseButtons.Right)
-            {
-                var menu = new ContextMenuStrip();
-                if (hit.Angle != 0) menu.Items.Add("Вирівняти (0°)", null, (_, _) => SetAngle(hit, 0));
-                menu.Items.Add("Прибрати підпис", null, (_, _) => DeleteSelected());
-                menu.Show(this, e.Location);
-            }
+            if (e.Button == MouseButtons.Right) ShowStampMenu(hit, e.Location);
         }
-        else if (e.Button is MouseButtons.Left or MouseButtons.Middle)
-        {
-            _drag = Drag.Pan;
-            _panStart = e.Location;
-            _panScroll = new Point(-AutoScrollPosition.X, -AutoScrollPosition.Y);
-            Cursor = Cursors.SizeAll;
-        }
+        else if (e.Button is MouseButtons.Left or MouseButtons.Middle) StartPan(e.Location);
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
@@ -494,6 +461,44 @@ class PdfView : ScrollableControl
     }
 
     // ---------- миша ----------
+
+    /// <summary>Ставить підпис «з руки» центром у точку й одразу починає його тягнути.</summary>
+    private void PlaceStamp(Point location)
+    {
+        int page = PageAt(location, false, out PointF pt);
+        if (page < 0) return;
+        float width = Math.Min(_armed.WidthMm * PtPerMm, _doc.PageSizes[page].Width), height = width * _armed.Aspect;
+        var stamp = new Stamp
+        {
+            Page = page,
+            Signature = _armed,
+            Rect = new RectangleF(pt.X - width / 2, pt.Y - height / 2, width, height),
+            Angle = _armedAngle
+        };
+        Stamps.Add(stamp);
+        if ((ModifierKeys & Keys.Control) == 0) Armed = null;   // Ctrl — ставити далі
+        _selected = stamp;
+        _drag = Drag.Move;
+        _grab = new PointF(width / 2, height / 2);
+        Invalidate();
+        Changed(this, EventArgs.Empty);
+    }
+
+    private void ShowStampMenu(Stamp stamp, Point location)
+    {
+        var menu = new ContextMenuStrip();
+        if (stamp.Angle != 0) menu.Items.Add("Вирівняти (0°)", null, (_, _) => SetAngle(stamp, 0));
+        menu.Items.Add("Прибрати підпис", null, (_, _) => DeleteSelected());
+        menu.Show(this, location);
+    }
+
+    private void StartPan(Point location)
+    {
+        _drag = Drag.Pan;
+        _panStart = location;
+        _panScroll = new Point(-AutoScrollPosition.X, -AutoScrollPosition.Y);
+        Cursor = Cursors.SizeAll;
+    }
 
     private Stamp HitTest(Point point, out Drag part)
     {
