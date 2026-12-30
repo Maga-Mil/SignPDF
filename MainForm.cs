@@ -347,30 +347,19 @@ class MainForm : Form
     {
         if (_doc.HasDigitalSignature && Ask("У цьому PDF вже є електронний підпис (КЕП/ЕЦП). Після додавання зображення він стане недійсним.\n\nУсе одно зберегти?", MessageBoxButtons.YesNo) != DialogResult.Yes)
             return false;
-        string temp = $"{target}.signpdf.tmp";
         PdfDoc check = null;
         try
         {
             Cursor.Current = Cursors.WaitCursor;
             byte[] data = _doc.SaveWithStamps(_view.Stamps, Library.RasterDpi);
             check = new PdfDoc(data, _password);     // відкриваємо результат ще до запису на диск
-            File.WriteAllBytes(temp, data);
-            if (File.Exists(target))
-            {
-                try { File.Replace(temp, target, null); }
-                catch (IOException) { File.Copy(temp, target, true); }   // деякі мережеві диски не вміють Replace
-            }
-            else File.Move(temp, target);
+            SafeFile.Write(target, data);
         }
         catch (Exception ex)
         {
             check?.Dispose();
             Error($"Не вдалося зберегти файл. Можливо, він відкритий в іншій програмі або доступний лише для читання — спробуйте «Зберегти як…».\n\n{ex.Message}");
             return false;
-        }
-        finally
-        {
-            try { File.Delete(temp); } catch (Exception) { }
         }
         _path = target;
         Show(check, true);
