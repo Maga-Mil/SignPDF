@@ -23,8 +23,11 @@ class Signature
 /// <summary>Прості налаштування key=value у %APPDATA%\SignPdf\settings.ini</summary>
 static class Settings
 {
-    public static readonly string Root = System.IO.Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SignPdf");
+    /// <summary>Ключ AppContext, яким тести підміняють папку з даними.</summary>
+    public const string FolderOverride = "SignPdf.DataFolder";
+
+    public static readonly string Root = AppContext.GetData(FolderOverride) as string
+        ?? System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SignPdf");
 
     public static string Get(string key, string def) => _map.TryGetValue(key, out string value) ? value : def;
 

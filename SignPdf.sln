@@ -5,6 +5,10 @@ VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "SignPdf", "SignPdf.csproj", "{6B0E2C1D-5A0F-4C57-9B7E-2D6A1F3C8E41}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0AB3BF05-4346-4AA6-1389-037BE0695223}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SignPdf.Tests", "tests\SignPdf.Tests\SignPdf.Tests.csproj", "{9B8B000C-A4DC-4B97-8215-FAB31D4EB5BA}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|x64 = Debug|x64
@@ -15,5 +19,15 @@ Global
 		{6B0E2C1D-5A0F-4C57-9B7E-2D6A1F3C8E41}.Debug|x64.Build.0 = Debug|x64
 		{6B0E2C1D-5A0F-4C57-9B7E-2D6A1F3C8E41}.Release|x64.ActiveCfg = Release|x64
 		{6B0E2C1D-5A0F-4C57-9B7E-2D6A1F3C8E41}.Release|x64.Build.0 = Release|x64
+		{9B8B000C-A4DC-4B97-8215-FAB31D4EB5BA}.Debug|x64.ActiveCfg = Debug|x64
+		{9B8B000C-A4DC-4B97-8215-FAB31D4EB5BA}.Debug|x64.Build.0 = Debug|x64
+		{9B8B000C-A4DC-4B97-8215-FAB31D4EB5BA}.Release|x64.ActiveCfg = Release|x64
+		{9B8B000C-A4DC-4B97-8215-FAB31D4EB5BA}.Release|x64.Build.0 = Release|x64
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{9B8B000C-A4DC-4B97-8215-FAB31D4EB5BA} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 	EndGlobalSection
 EndGlobal

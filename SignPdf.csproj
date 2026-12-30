@@ -14,11 +14,17 @@
     <ApplicationIcon>app.ico</ApplicationIcon>
     <AssemblyTitle>Підпис PDF</AssemblyTitle>
     <Version>1.2.0</Version>
+    <!-- Тести лежать у підпапці: без цього їхні файли потрапили б у збірку додатка. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);tests/**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>
     <!-- PDFium. Оновлення: вікно NuGet у Rider або dotnet list package (з ключем outdated). -->
     <PackageReference Include="bblanchon.PDFium.Win32" Version="162.0.8244" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="SignPdf.Tests" />
   </ItemGroup>
 
 </Project>
