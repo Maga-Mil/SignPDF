@@ -34,8 +34,8 @@ class PdfView : ScrollableControl
     {
         get
         {
-            if (_armed != null) return (int)Math.Round(_armed.Image.Width / (_armed.WidthMm / 25.4f));
-            if (_selected != null) return (int)Math.Round(_selected.Signature.Image.Width / (_selected.Rect.Width / 72f));
+            if (_armed != null) return (int)Math.Round(_armed.Image.Width / (_armed.WidthMm / Units.MmPerInch));
+            if (_selected != null) return (int)Math.Round(_selected.Signature.Image.Width / (_selected.Rect.Width / Units.PointsPerInch));
             return 0;
         }
     }
@@ -52,7 +52,7 @@ class PdfView : ScrollableControl
         }
     }
 
-    public int ZoomPercent => (int)Math.Round(_zoom * 72 / _dpi * 100);
+    public int ZoomPercent => (int)Math.Round(_zoom * Units.PointsPerInch / _dpi * 100);
 
     public PdfView(float dpi)
     {
@@ -74,16 +74,14 @@ class PdfView : ScrollableControl
         ClearCache();
         Relayout();
         AutoScrollPosition = keepPosition ? pos : Point.Empty;
-        Invalidate();
-        ViewChanged(this, EventArgs.Empty);
+        NotifyViewChanged();
     }
 
     public void GoToPage(int page)
     {
         if (page < 0 || page >= _layout.Length) return;
         AutoScrollPosition = new Point(-AutoScrollPosition.X, _layout[page].Top - Gap);
-        Invalidate();
-        ViewChanged(this, EventArgs.Empty);
+        NotifyViewChanged();
     }
 
     public void FitWidth() { _fitWidth = true; Rezoom(_zoom, new Point(0, 0)); }
@@ -98,8 +96,7 @@ class PdfView : ScrollableControl
         Stamps.Remove(_selected);
         _selected = null;
         _drag = Drag.None;
-        Invalidate();
-        Changed(this, EventArgs.Empty);
+        NotifyChanged();
     }
 
     public void UndoLast()
@@ -113,8 +110,7 @@ class PdfView : ScrollableControl
     {
         Armed = null;
         _selected = null;
-        Invalidate();
-        Changed(this, EventArgs.Empty);
+        NotifyChanged();
     }
 
     public bool Nudge(Keys key)
@@ -122,8 +118,7 @@ class PdfView : ScrollableControl
         if (_selected == null) return false;
         float dx = key == Keys.Left ? -1 : key == Keys.Right ? 1 : 0, dy = key == Keys.Up ? -1 : key == Keys.Down ? 1 : 0;
         _selected.Rect = new RectangleF(_selected.Rect.X + dx, _selected.Rect.Y + dy, _selected.Rect.Width, _selected.Rect.Height);
-        Invalidate();
-        Changed(this, EventArgs.Empty);
+        NotifyChanged();
         return true;
     }
 
@@ -138,15 +133,13 @@ class PdfView : ScrollableControl
         base.OnResize(e);
         if (_doc == null) return;
         Relayout();
-        Invalidate();
-        ViewChanged(this, EventArgs.Empty);
+        NotifyViewChanged();
     }
 
     protected override void OnScroll(ScrollEventArgs se)
     {
         base.OnScroll(se);
-        Invalidate();
-        ViewChanged(this, EventArgs.Empty);
+        NotifyViewChanged();
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -181,14 +174,14 @@ class PdfView : ScrollableControl
         int page = _armed == null ? -1 : PageAt(_mouse, false, out PointF pt);
         if (page >= 0)
         {
-            float width = _armed.WidthMm * PtPerMm * _zoom, height = width * _armed.Aspect;
+            float width = _armed.WidthMm * Units.PointsPerMm * _zoom, height = width * _armed.Aspect;
             var ghost = new Stamp
             {
                 Rect = new RectangleF(_mouse.X - width / 2, _mouse.Y - height / 2, width, height),
                 Angle = _armedAngle
             };
             DrawSignature(graphics, _armed, ghost.Corners, 0.6f);
-            if (_armedAngle != 0) DrawAngle(graphics, _armedAngle, new PointF(_mouse.X, ghost.Bounds.Top - 24 * _dpi / 96));
+            if (_armedAngle != 0) DrawAngle(graphics, _armedAngle, new PointF(_mouse.X, ghost.Bounds.Top - Scaled(RotateHandleOffset)));
         }
     }
 
@@ -201,8 +194,7 @@ class PdfView : ScrollableControl
         if (e.Button == MouseButtons.Left && _armed != null) { PlaceStamp(e.Location); return; }
         Stamp hit = HitTest(e.Location, out Drag part);
         _selected = hit;
-        Invalidate();
-        Changed(this, EventArgs.Empty);
+        NotifyChanged();
         if (hit != null)
         {
             PointF pt = ToPt(hit.Page, e.Location);
@@ -221,8 +213,7 @@ class PdfView : ScrollableControl
         if (_drag == Drag.Pan)
         {
             AutoScrollPosition = new Point(_panScroll.X + _panStart.X - e.X, _panScroll.Y + _panStart.Y - e.Y);
-            Invalidate();
-            ViewChanged(this, EventArgs.Empty);
+            NotifyViewChanged();
         }
         else if (_drag == Drag.Move && _selected != null)
         {
@@ -283,22 +274,22 @@ class PdfView : ScrollableControl
         {
             if (_armed != null)
             {
-                _armed.WidthMm = Math.Max(5, Math.Min(200, _armed.WidthMm * factor));
+                _armed.WidthMm = Math.Clamp(_armed.WidthMm * factor, Signature.MinWidthMm, Signature.MaxWidthMm);
                 Library.SaveWidth(_armed);
-                Invalidate();
-                Changed(this, EventArgs.Empty);
+                NotifyChanged();
             }
             else if (_selected != null) { ResizeStamp(_selected, _selected.Rect.Width * factor, true); Library.SaveWidth(_selected.Signature); }
             return;
         }
         base.OnMouseWheel(e);
-        Invalidate();
-        ViewChanged(this, EventArgs.Empty);
+        NotifyViewChanged();
     }
 
     private enum Drag { None, Pan, Move, Resize, Rotate }
 
-    private const float PtPerMm = 72f / 25.4f;
+    private const float MinZoom = 0.2f, MaxZoom = 5f, MaxFitZoom = 1.6f;      // 1 — справжній розмір
+    private const float RotateHandleOffset = 24, AngleLabelOffset = 26;       // над підписом, пікселів за масштабу 100 %
+
     private PdfDoc _doc;
     private float _zoom = 1;                 // пікселів на пункт
     private bool _fitWidth = true;
@@ -313,14 +304,32 @@ class PdfView : ScrollableControl
     private PointF _grab;          // зсув курсора відносно кута підпису, пт
     private Point _panStart, _panScroll;
 
-    private int Gap => (int)(12 * _dpi / 96);
-    private float HandleSize => 9 * _dpi / 96;
+    private int Gap => (int)Scaled(12);
+    private float HandleSize => Scaled(9);
+
+    /// <summary>Пікселі за масштабу 100 % → пікселі цього екрана.</summary>
+    private float Scaled(float px) => px * _dpi / Units.ScreenDpi;
+
+    /// <summary>Масштаб перегляду (1 — справжній розмір) → пікселів на пункт.</summary>
+    private float ZoomFor(float scale) => scale * _dpi / Units.PointsPerInch;
+
+    private void NotifyChanged()
+    {
+        Invalidate();
+        Changed(this, EventArgs.Empty);
+    }
+
+    private void NotifyViewChanged()
+    {
+        Invalidate();
+        ViewChanged(this, EventArgs.Empty);
+    }
 
     private void ZoomAt(float factor, Point at)
     {
         if (_doc == null) return;
         _fitWidth = false;
-        Rezoom(Math.Max(0.2f * _dpi / 72, Math.Min(5f * _dpi / 72, _zoom * factor)), at);
+        Rezoom(Math.Clamp(_zoom * factor, ZoomFor(MinZoom), ZoomFor(MaxZoom)), at);
     }
 
     private void Rezoom(float zoom, Point at)
@@ -332,8 +341,7 @@ class PdfView : ScrollableControl
         Relayout();
         if (page >= 0)
             AutoScrollPosition = new Point((int)(_layout[page].X + pt.X * _zoom - at.X), (int)(_layout[page].Y + pt.Y * _zoom - at.Y));
-        Invalidate();
-        ViewChanged(this, EventArgs.Empty);
+        NotifyViewChanged();
     }
 
     private void ClearCache()
@@ -350,7 +358,7 @@ class PdfView : ScrollableControl
         if (_fitWidth)
         {
             float zoom = (Width - SystemInformation.VerticalScrollBarWidth - 2 * Gap - 2) / maxW;
-            zoom = Math.Max(0.2f * _dpi / 72, Math.Min(1.6f * _dpi / 72, zoom));
+            zoom = Math.Clamp(zoom, ZoomFor(MinZoom), ZoomFor(MaxFitZoom));
             if (Math.Abs(zoom - _zoom) > 0.0001f) { _zoom = zoom; ClearCache(); }
         }
         int content = (int)(maxW * _zoom) + 2 * Gap;
@@ -410,7 +418,7 @@ class PdfView : ScrollableControl
     /// <summary>Ручка повороту — над серединою верхнього краю.</summary>
     private PointF RotateHandle(Stamp stamp)
     {
-        var top = new PointF(stamp.Center.X, stamp.Rect.Top - 24 * _dpi / 96 / _zoom);
+        var top = new PointF(stamp.Center.X, stamp.Rect.Top - Scaled(RotateHandleOffset) / _zoom);
         return ToScreen(stamp.Page, Stamp.Rotate(top, stamp.Center, stamp.Angle));
     }
 
@@ -434,7 +442,7 @@ class PdfView : ScrollableControl
             graphics.DrawEllipse(line, rotateHandle);
             graphics.SmoothingMode = SmoothingMode.None;
         }
-        if (stamp.Angle != 0) DrawAngle(graphics, stamp.Angle, new PointF(rot.X, rot.Y - 26 * _dpi / 96));
+        if (stamp.Angle != 0) DrawAngle(graphics, stamp.Angle, new PointF(rot.X, rot.Y - Scaled(AngleLabelOffset)));
     }
 
     private void DrawAngle(Graphics graphics, float angle, PointF at)
@@ -467,7 +475,7 @@ class PdfView : ScrollableControl
     {
         int page = PageAt(location, false, out PointF pt);
         if (page < 0) return;
-        float width = Math.Min(_armed.WidthMm * PtPerMm, _doc.PageSizes[page].Width), height = width * _armed.Aspect;
+        float width = Math.Min(_armed.WidthMm * Units.PointsPerMm, _doc.PageSizes[page].Width), height = width * _armed.Aspect;
         var stamp = new Stamp
         {
             Page = page,
@@ -480,8 +488,7 @@ class PdfView : ScrollableControl
         _selected = stamp;
         _drag = Drag.Move;
         _grab = new PointF(width / 2, height / 2);
-        Invalidate();
-        Changed(this, EventArgs.Empty);
+        NotifyChanged();
     }
 
     private void ShowStampMenu(Stamp stamp, Point location)
@@ -528,13 +535,12 @@ class PdfView : ScrollableControl
     private void SetAngle(Stamp stamp, float angle)
     {
         stamp.Angle = Normalize(angle);
-        Invalidate();
-        Changed(this, EventArgs.Empty);
+        NotifyChanged();
     }
 
     private void ResizeStamp(Stamp stamp, float width, bool center)
     {
-        width = Math.Max(5 * PtPerMm, Math.Min(200 * PtPerMm, width));
+        width = Math.Clamp(width, Signature.MinWidthMm * Units.PointsPerMm, Signature.MaxWidthMm * Units.PointsPerMm);
         float height = width * stamp.Signature.Aspect;
         RectangleF rect = stamp.Rect;
         if (center) stamp.Rect = new RectangleF(rect.X + (rect.Width - width) / 2, rect.Y + (rect.Height - height) / 2, width, height);
@@ -544,8 +550,7 @@ class PdfView : ScrollableControl
             PointF newCenter = Stamp.Rotate(new PointF(anchor.X + width / 2, anchor.Y + height / 2), anchor, stamp.Angle);
             stamp.Rect = new RectangleF(newCenter.X - width / 2, newCenter.Y - height / 2, width, height);
         }
-        stamp.Signature.WidthMm = width / PtPerMm;
-        Invalidate();
-        Changed(this, EventArgs.Empty);
+        stamp.Signature.WidthMm = width / Units.PointsPerMm;
+        NotifyChanged();
     }
 }

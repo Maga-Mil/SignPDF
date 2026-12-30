@@ -33,6 +33,7 @@ publish.cmd
 |---|---|
 | `Pdfium.cs` | `Native` – P/Invoke; `Stamp` – підпис на сторінці; `PdfDoc` – рендер і збереження |
 | `PageImage.cs` | Растр сторінки → PDF: Flate або JPEG, що вигідніше |
+| `Pixels.cs` | `Units` – пункти, міліметри, DPI; `Pixels` – читання й запис пікселів зображення |
 | `Library.cs` | `Signature`, `Settings` (ini), `Library` – підписи, DPI, прибирання фону |
 | `PdfView.cs` | Перегляд, миша, розмір, поворот |
 | `MainForm.cs` | Вікно, меню, відкриття/збереження; `Prompt` – діалог вводу |

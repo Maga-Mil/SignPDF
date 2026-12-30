@@ -11,6 +11,26 @@ namespace SignPdf;
 /// <summary>Мінімальний набір P/Invoke до pdfium.dll (x64).</summary>
 static class Native
 {
+    /// <summary>FPDFBitmap_*</summary>
+    public enum BitmapFormat { Gray = 1, Bgr = 2, Bgrx = 3, Bgra = 4 }
+
+    /// <summary>FPDF_ANNOT_*</summary>
+    public enum AnnotationType { Link = 2, Stamp = 13, Widget = 20 }
+
+    /// <summary>FPDF_ANNOT_FLAG_*</summary>
+    [Flags]
+    public enum AnnotationFlags { Print = 4 }
+
+    /// <summary>Прапорці FPDF_RenderPageBitmap: Annotations — FPDF_ANNOT.</summary>
+    [Flags]
+    public enum RenderFlags { Annotations = 1 }
+
+    /// <summary>FLAT_*</summary>
+    public enum FlattenMode { NormalDisplay = 0 }
+
+    /// <summary>FPDF_ERR_*</summary>
+    public enum Error : uint { Password = 4 }
+
     [StructLayout(LayoutKind.Sequential)]
     public struct FsSizeF { public float Width, Height; }
 
@@ -30,7 +50,7 @@ static class Native
     public struct FileAccess { public uint Length; public GetBlock Read; public IntPtr Param; }
 
     [DllImport(Dll)] public static extern void FPDF_InitLibrary();
-    [DllImport(Dll)] public static extern uint FPDF_GetLastError();
+    [DllImport(Dll)] public static extern Error FPDF_GetLastError();
     [DllImport(Dll)] public static extern IntPtr FPDF_LoadMemDocument(IntPtr data, int size, byte[] password);
     [DllImport(Dll)] public static extern void FPDF_CloseDocument(IntPtr doc);
     [DllImport(Dll)] public static extern int FPDF_GetPageCount(IntPtr doc);
@@ -39,18 +59,18 @@ static class Native
     [DllImport(Dll)] public static extern IntPtr FPDF_LoadPage(IntPtr doc, int index);
     [DllImport(Dll)] public static extern void FPDF_ClosePage(IntPtr page);
     [DllImport(Dll)] public static extern int FPDF_DeviceToPage(IntPtr page, int x, int y, int w, int h, int rotate, int dx, int dy, out double px, out double py);
-    [DllImport(Dll)] public static extern IntPtr FPDFBitmap_CreateEx(int w, int h, int format, IntPtr scan0, int stride);
+    [DllImport(Dll)] public static extern IntPtr FPDFBitmap_CreateEx(int w, int h, BitmapFormat format, IntPtr scan0, int stride);
     [DllImport(Dll)] public static extern void FPDFBitmap_Destroy(IntPtr bmp);
-    [DllImport(Dll)] public static extern void FPDF_RenderPageBitmap(IntPtr bmp, IntPtr page, int x, int y, int w, int h, int rotate, int flags);
+    [DllImport(Dll)] public static extern void FPDF_RenderPageBitmap(IntPtr bmp, IntPtr page, int x, int y, int w, int h, int rotate, RenderFlags flags);
     [DllImport(Dll)] public static extern IntPtr FPDFPageObj_NewImageObj(IntPtr doc);
     [DllImport(Dll)] public static extern int FPDFImageObj_SetBitmap(IntPtr pages, int count, IntPtr obj, IntPtr bmp);
     [DllImport(Dll)] public static extern int FPDFImageObj_SetMatrix(IntPtr obj, double a, double b, double c, double d, double e, double f);
     [DllImport(Dll)] public static extern void FPDFPage_InsertObject(IntPtr page, IntPtr obj);
     [DllImport(Dll)] public static extern int FPDFPage_GenerateContent(IntPtr page);
-    [DllImport(Dll)] public static extern IntPtr FPDFPage_CreateAnnot(IntPtr page, int subtype);
+    [DllImport(Dll)] public static extern IntPtr FPDFPage_CreateAnnot(IntPtr page, AnnotationType subtype);
     [DllImport(Dll)] public static extern void FPDFPage_CloseAnnot(IntPtr annot);
     [DllImport(Dll)] public static extern int FPDFAnnot_SetRect(IntPtr annot, ref FsRectF rect);
-    [DllImport(Dll)] public static extern int FPDFAnnot_SetFlags(IntPtr annot, int flags);
+    [DllImport(Dll)] public static extern int FPDFAnnot_SetFlags(IntPtr annot, AnnotationFlags flags);
     [DllImport(Dll)] public static extern int FPDFAnnot_AppendObject(IntPtr annot, IntPtr obj);
     [DllImport(Dll)] public static extern int FPDFImageObj_LoadJpegFileInline(IntPtr pages, int count, IntPtr obj, ref FileAccess file);
     [DllImport(Dll)] public static extern int FPDFPage_CountObjects(IntPtr page);
@@ -59,9 +79,9 @@ static class Native
     [DllImport(Dll)] public static extern void FPDFPageObj_Destroy(IntPtr obj);
     [DllImport(Dll)] public static extern int FPDFPage_GetAnnotCount(IntPtr page);
     [DllImport(Dll)] public static extern IntPtr FPDFPage_GetAnnot(IntPtr page, int index);
-    [DllImport(Dll)] public static extern int FPDFAnnot_GetSubtype(IntPtr annot);
+    [DllImport(Dll)] public static extern AnnotationType FPDFAnnot_GetSubtype(IntPtr annot);
     [DllImport(Dll)] public static extern int FPDFPage_RemoveAnnot(IntPtr page, int index);
-    [DllImport(Dll)] public static extern int FPDFPage_Flatten(IntPtr page, int flag);
+    [DllImport(Dll)] public static extern int FPDFPage_Flatten(IntPtr page, FlattenMode mode);
     [DllImport(Dll)] public static extern int FPDF_SaveAsCopy(IntPtr doc, ref FileWrite writer, uint flags);
 
     private const string Dll = "pdfium";
@@ -130,8 +150,8 @@ class PdfDoc : IDisposable
         BitmapData data = bmp.LockBits(new Rectangle(0, 0, width, height), ImageLockMode.ReadWrite, PixelFormat.Format32bppRgb);
         try
         {
-            IntPtr target = Native.FPDFBitmap_CreateEx(width, height, 3 /*BGRx*/, data.Scan0, data.Stride);
-            Native.FPDF_RenderPageBitmap(target, page, 0, 0, width, height, 0, 1 /*FPDF_ANNOT*/);
+            IntPtr target = Native.FPDFBitmap_CreateEx(width, height, Native.BitmapFormat.Bgrx, data.Scan0, data.Stride);
+            Native.FPDF_RenderPageBitmap(target, page, 0, 0, width, height, 0, Native.RenderFlags.Annotations);
             Native.FPDFBitmap_Destroy(target);
         }
         finally
@@ -157,15 +177,15 @@ class PdfDoc : IDisposable
         foreach (Stamp stamp in stamps) pages.Add(stamp.Page);
         foreach (int page in pages)
         {
-            double width = PageSizes[page].Width / 72.0 * rasterDpi, height = PageSizes[page].Height / 72.0 * rasterDpi;
-            double scale = Math.Min(1, Math.Sqrt(40e6 / (width * height)));      // великі креслення: не більше 40 Мп
+            double width = (double)PageSizes[page].Width / Units.PointsPerInch * rasterDpi, height = (double)PageSizes[page].Height / Units.PointsPerInch * rasterDpi;
+            double scale = Math.Min(1, Math.Sqrt(MaxRasterPixels / (width * height)));
             using Bitmap bmp = stamped.Render(page, Math.Max(1, (int)(width * scale)), Math.Max(1, (int)(height * scale)));
             clean.ReplaceWithImage(page, bmp);
         }
         byte[] result = clean.Serialize();
         using (var check = new PdfDoc(result, _password))
         {
-            if (check.PageSizes.Length != PageSizes.Length) throw new InvalidDataException("Перевірка результату не пройшла: змінилась кількість сторінок.");
+            EnsureSamePageCount(check);
             foreach (int page in pages)
                 if (!LooksSame(stamped, check, page)) throw new InvalidDataException($"Сторінку {page + 1} не вдалося перетворити на зображення без спотворень. Файл не змінено. Спробуйте зберегти без цієї опції.");
         }
@@ -181,6 +201,10 @@ class PdfDoc : IDisposable
     }
 
     private struct PointD { public double X, Y; }
+
+    private const float A4Width = 595, A4Height = 842;      // якщо розмір сторінки не прочитався
+    private const double MaxRasterPixels = 40e6;            // великі креслення: не більше 40 Мп
+    private const double MaxMeanDifference = 4;             // середня різниця каналу, рівнів із 255
 
     private static bool _initialized;
     private readonly byte[] _bytes;
@@ -198,16 +222,16 @@ class PdfDoc : IDisposable
         _doc = Native.FPDF_LoadMemDocument(_pin.AddrOfPinnedObject(), _bytes.Length, _password);
         if (_doc == IntPtr.Zero)
         {
-            uint err = Native.FPDF_GetLastError();
+            Native.Error err = Native.FPDF_GetLastError();
             _pin.Free();
-            if (err == 4) throw new PdfPasswordException();
-            throw new InvalidDataException($"Не вдалося прочитати файл як PDF (код {err}).");
+            if (err == Native.Error.Password) throw new PdfPasswordException();
+            throw new InvalidDataException($"Не вдалося прочитати файл як PDF (код {(uint)err}).");
         }
         int count = Native.FPDF_GetPageCount(_doc);
         PageSizes = new SizeF[count];
         for (int i = 0; i < count; i++)
         {
-            if (Native.FPDF_GetPageSizeByIndexF(_doc, i, out Native.FsSizeF size) == 0 || size.Width < 1 || size.Height < 1) { size.Width = 595; size.Height = 842; }
+            if (Native.FPDF_GetPageSizeByIndexF(_doc, i, out Native.FsSizeF size) == 0 || size.Width < 1 || size.Height < 1) { size.Width = A4Width; size.Height = A4Height; }
             PageSizes[i] = new SizeF(size.Width, size.Height);
         }
     }
@@ -225,10 +249,10 @@ class PdfDoc : IDisposable
         for (int i = Native.FPDFPage_GetAnnotCount(page) - 1; i >= 0 && !widgets; i--)
         {
             IntPtr annot = Native.FPDFPage_GetAnnot(page, i);
-            widgets = Native.FPDFAnnot_GetSubtype(annot) == 20 /*WIDGET*/;
+            widgets = Native.FPDFAnnot_GetSubtype(annot) == Native.AnnotationType.Widget;
             Native.FPDFPage_CloseAnnot(annot);
         }
-        if (widgets) Native.FPDFPage_Flatten(page, 0);
+        if (widgets) Native.FPDFPage_Flatten(page, Native.FlattenMode.NormalDisplay);
         Native.FPDF_ClosePage(page);
     }
 
@@ -247,9 +271,9 @@ class PdfDoc : IDisposable
             for (int i = Native.FPDFPage_GetAnnotCount(page) - 1; i >= 0; i--)
             {
                 IntPtr annot = Native.FPDFPage_GetAnnot(page, i);
-                int type = Native.FPDFAnnot_GetSubtype(annot);
+                Native.AnnotationType type = Native.FPDFAnnot_GetSubtype(annot);
                 Native.FPDFPage_CloseAnnot(annot);
-                if (type != 2 /*LINK*/) Native.FPDFPage_RemoveAnnot(page, i);
+                if (type != Native.AnnotationType.Link) Native.FPDFPage_RemoveAnnot(page, i);
             }
 
             IntPtr obj = Native.FPDFPageObj_NewImageObj(_doc);
@@ -262,15 +286,20 @@ class PdfDoc : IDisposable
         finally { Native.FPDF_ClosePage(page); }
     }
 
+    private void EnsureSamePageCount(PdfDoc result)
+    {
+        if (result.PageSizes.Length != PageSizes.Length) throw new InvalidDataException("Перевірка результату не пройшла: змінилась кількість сторінок.");
+    }
+
     private static bool LooksSame(PdfDoc expected, PdfDoc actual, int index)
     {
         int width = Math.Max(1, (int)expected.PageSizes[index].Width), height = Math.Max(1, (int)expected.PageSizes[index].Height);
         long sum = 0;
         using Bitmap expectedImage = expected.Render(index, width, height);
         using Bitmap actualImage = actual.Render(index, width, height);
-        byte[] expectedBytes = PageImage.Bytes(expectedImage), actualBytes = PageImage.Bytes(actualImage);
+        byte[] expectedBytes = Pixels.Read(expectedImage, PixelFormat.Format32bppRgb), actualBytes = Pixels.Read(actualImage, PixelFormat.Format32bppRgb);
         for (int i = 0; i < expectedBytes.Length; i++) if (i % 4 != 3) sum += Math.Abs(expectedBytes[i] - actualBytes[i]);
-        return (double)sum / (width * height * 3) < 4;     // середня різниця до 4 рівнів із 255
+        return (double)sum / (width * height * 3) < MaxMeanDifference;
     }
 
     private byte[] BurnStamps(IList<Stamp> stamps, int dpi)
@@ -295,7 +324,7 @@ class PdfDoc : IDisposable
             bool ok = true;
             using (var check = new PdfDoc(result, _password))
             {
-                if (check.PageSizes.Length != PageSizes.Length) throw new InvalidDataException("Перевірка результату не пройшла: змінилась кількість сторінок.");
+                EnsureSamePageCount(check);
                 foreach (var kv in byPage)
                     if (!AllVisible(check, kv.Key, kv.Value)) { ok = false; viaFlatten.Add(kv.Key); }
             }
@@ -346,7 +375,7 @@ class PdfDoc : IDisposable
                 if (flatten) AddAsAnnotation(page, obj, tl, br, bl);
                 else Native.FPDFPage_InsertObject(page, obj);
             }
-            if (flatten) Native.FPDFPage_Flatten(page, 0);
+            if (flatten) Native.FPDFPage_Flatten(page, Native.FlattenMode.NormalDisplay);
             else if (Native.FPDFPage_GenerateContent(page) == 0)
                 throw new InvalidDataException($"Не вдалося оновити сторінку {index + 1}.");
         }
@@ -359,10 +388,7 @@ class PdfDoc : IDisposable
         BitmapData data = img.LockBits(new Rectangle(0, 0, img.Width, img.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
         try
         {
-            IntPtr src = Native.FPDFBitmap_CreateEx(img.Width, img.Height, 4 /*BGRA*/, data.Scan0, data.Stride);
-            int ok = Native.FPDFImageObj_SetBitmap(IntPtr.Zero, 0, obj, src);
-            Native.FPDFBitmap_Destroy(src);
-            if (ok == 0) throw new InvalidDataException("Не вдалося вставити зображення підпису.");
+            if (!PageImage.SetBitmap(obj, img.Width, img.Height, Native.BitmapFormat.Bgra, data.Scan0, data.Stride)) throw new InvalidDataException("Не вдалося вставити зображення підпису.");
         }
         finally { img.UnlockBits(data); }
     }
@@ -376,7 +402,7 @@ class PdfDoc : IDisposable
     /// <summary>Кладе зображення в анотацію-штамп; далі її вливає у вміст FPDFPage_Flatten.</summary>
     private static void AddAsAnnotation(IntPtr page, IntPtr obj, PointD tl, PointD br, PointD bl)
     {
-        IntPtr annot = Native.FPDFPage_CreateAnnot(page, 13 /*STAMP*/);
+        IntPtr annot = Native.FPDFPage_CreateAnnot(page, Native.AnnotationType.Stamp);
         PointD tr;
         tr.X = br.X + tl.X - bl.X; tr.Y = br.Y + tl.Y - bl.Y;
         var box = new Native.FsRectF
@@ -387,7 +413,7 @@ class PdfDoc : IDisposable
             Top = (float)Math.Max(Math.Max(bl.Y, tr.Y), Math.Max(tl.Y, br.Y))
         };
         Native.FPDFAnnot_SetRect(annot, ref box);
-        Native.FPDFAnnot_SetFlags(annot, 4 /*PRINT*/);
+        Native.FPDFAnnot_SetFlags(annot, Native.AnnotationFlags.Print);
         Native.FPDFAnnot_AppendObject(annot, obj);
         Native.FPDFPage_CloseAnnot(annot);
     }

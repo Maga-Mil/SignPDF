@@ -5,13 +5,14 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Globalization;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Text;
 
 namespace SignPdf;
 
 class Signature
 {
+    public const float MinWidthMm = 5, MaxWidthMm = 200, DefaultWidthMm = 40;
+
     public string Path;
     public Bitmap Image;      // завжди Format32bppArgb
     public float WidthMm;     // останній використаний розмір
@@ -76,7 +77,7 @@ class Library
     /// <summary>Роздільність, з якою підпис вшивається в PDF; 0 — без зменшення.</summary>
     public static int Dpi
     {
-        get => int.TryParse(Settings.Get("app.dpi", ""), out int dpi) && dpi >= 0 ? dpi : 200;
+        get => int.TryParse(Settings.Get("app.dpi", ""), out int dpi) && dpi >= 0 ? dpi : DefaultDpi;
         set => Settings.Set("app.dpi", value.ToString(CultureInfo.InvariantCulture));
     }
 
@@ -88,7 +89,7 @@ class Library
     }
 
     /// <summary>Роздільність сторінки-зображення: вибрана якість підписів у межах 150–300 dpi; 0 — опцію вимкнено.</summary>
-    public static int RasterDpi => !Rasterize ? 0 : Dpi == 0 ? 300 : Math.Clamp(Dpi, 150, 300);
+    public static int RasterDpi => !Rasterize ? 0 : Dpi == 0 ? MaxRasterDpi : Math.Clamp(Dpi, MinRasterDpi, MaxRasterDpi);
 
     public void Load()
     {
@@ -105,8 +106,8 @@ class Library
                     Path = file,
                     Image = ReadImage(file)
                 };
-                if (!float.TryParse(Settings.Get($"width.{signature.Name}", ""), NumberStyles.Float, CultureInfo.InvariantCulture, out float mm)) mm = 40;
-                signature.WidthMm = Math.Max(5, Math.Min(200, mm));
+                if (!float.TryParse(Settings.Get(WidthKey(signature), ""), NumberStyles.Float, CultureInfo.InvariantCulture, out float mm)) mm = Signature.DefaultWidthMm;
+                signature.WidthMm = Math.Clamp(mm, Signature.MinWidthMm, Signature.MaxWidthMm);
                 Items.Add(signature);
             }
             catch (Exception) { /* пошкоджений файл просто не показуємо */ }
@@ -119,11 +120,11 @@ class Library
     /// </summary>
     public static Bitmap ForDpi(Bitmap src, float widthPt, int dpi)
     {
-        double scale = dpi <= 0 ? 1 : Math.Min(1.0, widthPt / 72.0 * dpi / src.Width);
+        double scale = dpi <= 0 ? 1 : Math.Min(1.0, (double)widthPt / Units.PointsPerInch * dpi / src.Width);
         int width = Math.Max(1, (int)Math.Round(src.Width * scale)), height = Math.Max(1, (int)Math.Round(src.Height * scale));
         if (dpi <= 0 || width >= src.Width) return src.Clone(new Rectangle(0, 0, src.Width, src.Height), PixelFormat.Format32bppArgb);
 
-        byte[] source = Pixels(src);
+        byte[] source = Pixels.Read(src);
         var result = new byte[width * height * 4];
         double sx = (double)src.Width / width, sy = (double)src.Height / height;
         for (int y = 0; y < height; y++)
@@ -147,19 +148,19 @@ class Library
                 result[dstIndex] = (byte)Math.Round(sumB / sumA); result[dstIndex + 1] = (byte)Math.Round(sumG / sumA); result[dstIndex + 2] = (byte)Math.Round(sumR / sumA); result[dstIndex + 3] = (byte)alpha;
             }
         var bmp = new Bitmap(width, height, PixelFormat.Format32bppArgb);
-        BitmapData data = bmp.LockBits(new Rectangle(0, 0, width, height), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
-        Marshal.Copy(result, 0, data.Scan0, result.Length);
-        bmp.UnlockBits(data);
+        Pixels.Write(bmp, result);
         return bmp;
     }
 
-    public static void SaveWidth(Signature signature) => Settings.Set($"width.{signature.Name}", signature.WidthMm.ToString("0.0", CultureInfo.InvariantCulture));
+    public static void SaveWidth(Signature signature) => Settings.Set(WidthKey(signature), signature.WidthMm.ToString("0.0", CultureInfo.InvariantCulture));
+
+    public static void ForgetWidth(Signature signature) => Settings.Set(WidthKey(signature), null);
 
     public static Bitmap ReadImage(string path)
     {
         using var ms = new MemoryStream(File.ReadAllBytes(path));
         using var img = Image.FromStream(ms);
-        double scale = Math.Min(1.0, 1600.0 / Math.Max(img.Width, img.Height));
+        double scale = Math.Min(1.0, (double)MaxImageSide / Math.Max(img.Width, img.Height));
         int width = Math.Max(1, (int)(img.Width * scale)), height = Math.Max(1, (int)(img.Height * scale));
         var bmp = new Bitmap(width, height, PixelFormat.Format32bppArgb);
         using (var graphics = Graphics.FromImage(bmp))
@@ -174,10 +175,10 @@ class Library
 
     public static bool HasTransparency(Bitmap bmp)
     {
-        byte[] px = Pixels(bmp);
+        byte[] px = Pixels.Read(bmp);
         int transparent = 0;
-        for (int i = 3; i < px.Length; i += 4) if (px[i] < 128) transparent++;
-        return transparent > px.Length / 4 / 50;
+        for (int i = 3; i < px.Length; i += 4) if (px[i] < HalfTransparent) transparent++;
+        return transparent > px.Length / 4 / 50;     // понад 2 % пікселів
     }
 
     /// <summary>Копіює зображення в бібліотеку, за потреби прибирає білий фон і порожні поля.</summary>
@@ -194,38 +195,33 @@ class Library
         return target;
     }
 
-    private static byte[] Pixels(Bitmap bmp)
-    {
-        BitmapData data = bmp.LockBits(new Rectangle(0, 0, bmp.Width, bmp.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
-        var px = new byte[data.Stride * bmp.Height];
-        Marshal.Copy(data.Scan0, px, 0, px.Length);
-        bmp.UnlockBits(data);
-        return px;
-    }
+    private const int DefaultDpi = 200, MinRasterDpi = 150, MaxRasterDpi = 300;
+    private const int MaxImageSide = 1600;                      // більші зображення зменшуємо ще під час читання
+    private const int PaperLevel = 225, InkLevel = 140;         // світліше за папір — прозоре, темніше за чорнило — непрозоре
+    private const int HalfTransparent = 128, VisibleAlpha = 16;
+
+    private static string WidthKey(Signature signature) => $"width.{signature.Name}";
 
     private static void RemoveWhite(Bitmap bmp)
     {
-        BitmapData data = bmp.LockBits(new Rectangle(0, 0, bmp.Width, bmp.Height), ImageLockMode.ReadWrite, PixelFormat.Format32bppArgb);
-        var px = new byte[data.Stride * bmp.Height];
-        Marshal.Copy(data.Scan0, px, 0, px.Length);
+        byte[] px = Pixels.Read(bmp);
         for (int i = 0; i < px.Length; i += 4)
         {
             // Чорнило видно за найтемнішим каналом: білий папір ~255, синя чи чорна лінія значно нижче.
             int min = Math.Min(px[i], Math.Min(px[i + 1], px[i + 2]));
-            int alpha = (225 - min) * 255 / 85;
+            int alpha = (PaperLevel - min) * 255 / (PaperLevel - InkLevel);
             px[i + 3] = (byte)Math.Max(0, Math.Min((int)px[i + 3], alpha));
         }
-        Marshal.Copy(px, 0, data.Scan0, px.Length);
-        bmp.UnlockBits(data);
+        Pixels.Write(bmp, px);
     }
 
     private static Bitmap Trim(Bitmap bmp)
     {
-        byte[] px = Pixels(bmp);
+        byte[] px = Pixels.Read(bmp);
         int width = bmp.Width, height = bmp.Height, x0 = width, y0 = height, x1 = -1, y1 = -1;
         for (int y = 0; y < height; y++)
             for (int x = 0; x < width; x++)
-                if (px[(y * width + x) * 4 + 3] > 16)
+                if (px[(y * width + x) * 4 + 3] > VisibleAlpha)
                 {
                     if (x < x0) x0 = x; if (x > x1) x1 = x;
                     if (y < y0) y0 = y; if (y > y1) y1 = y;

@@ -46,6 +46,8 @@ static class Shell
 
 static class Program
 {
+    public const string Title = "Підпис PDF";
+
     [STAThread]
     private static void Main(string[] args)
     {
@@ -54,9 +56,9 @@ static class Program
         {
             string log = System.IO.Path.Combine(Settings.Root, "error.log");
             try { System.IO.File.AppendAllText(log, $"{DateTime.Now}\r\n{e.Exception}\r\n\r\n"); } catch (Exception) { }
-            MessageBox.Show($"Сталася помилка: {e.Exception.Message}\n\nПодробиці: {log}", "Підпис PDF", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show($"Сталася помилка: {e.Exception.Message}\n\nПодробиці: {log}", Title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
         };
         try { Application.Run(new MainForm(args.Length > 0 ? args[0] : null)); }
-        catch (DllNotFoundException) { MessageBox.Show("Поруч із SignPdf.exe має лежати pdfium.dll (розпакуйте архів повністю).", "Підпис PDF"); }
+        catch (DllNotFoundException) { MessageBox.Show("Поруч із SignPdf.exe має лежати pdfium.dll (розпакуйте архів повністю).", Title); }
     }
 }

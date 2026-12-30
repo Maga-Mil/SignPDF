@@ -12,10 +12,10 @@ static class PageImage
 {
     public static bool Load(IntPtr obj, Bitmap bmp)
     {
-        byte[] px = Bytes(bmp);
+        byte[] px = Pixels.Read(bmp, PixelFormat.Format32bppRgb);
         bool gray = true;
         for (int i = 0; i < px.Length && gray; i += 4)
-            gray = Math.Abs(px[i] - px[i + 1]) < 6 && Math.Abs(px[i + 1] - px[i + 2]) < 6;
+            gray = Math.Abs(px[i] - px[i + 1]) < GrayTolerance && Math.Abs(px[i + 1] - px[i + 2]) < GrayTolerance;
 
         // Дані без втрат: 1 байт на піксель для сірих сторінок, 3 — для кольорових.
         int bpp = gray ? 1 : 3, stride = (bmp.Width * bpp + 3) / 4 * 4;
@@ -28,29 +28,29 @@ static class PageImage
                 else { raw[dst] = px[src]; raw[dst + 1] = px[src + 1]; raw[dst + 2] = px[src + 2]; }
             }
 
-        byte[] jpeg = Jpeg(bmp, 88);
-        if (Deflated(raw) > jpeg.Length * 1.3) return LoadJpeg(obj, jpeg);
+        byte[] jpeg = Jpeg(bmp, JpegQuality);
+        if (Deflated(raw) > jpeg.Length * JpegAdvantage) return LoadJpeg(obj, jpeg);
 
         GCHandle pin = GCHandle.Alloc(raw, GCHandleType.Pinned);
         try
         {
-            IntPtr bitmap = Native.FPDFBitmap_CreateEx(bmp.Width, bmp.Height, gray ? 1 /*Gray*/ : 2 /*BGR*/, pin.AddrOfPinnedObject(), stride);
-            int ok = Native.FPDFImageObj_SetBitmap(IntPtr.Zero, 0, obj, bitmap);
-            Native.FPDFBitmap_Destroy(bitmap);
-            return ok != 0;
+            return SetBitmap(obj, bmp.Width, bmp.Height, gray ? Native.BitmapFormat.Gray : Native.BitmapFormat.Bgr, pin.AddrOfPinnedObject(), stride);
         }
         finally { pin.Free(); }
     }
 
-    /// <summary>Пікселі як 4 байти B,G,R,x без вирівнювання.</summary>
-    public static byte[] Bytes(Bitmap bmp)
+    /// <summary>Передає пікселі в об'єкт-зображення. PDFium копіює їх, тому пам'ять потрібна лише на час виклику.</summary>
+    public static bool SetBitmap(IntPtr obj, int width, int height, Native.BitmapFormat format, IntPtr scan0, int stride)
     {
-        BitmapData data = bmp.LockBits(new Rectangle(0, 0, bmp.Width, bmp.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppRgb);
-        var px = new byte[bmp.Width * 4 * bmp.Height];
-        Marshal.Copy(data.Scan0, px, 0, px.Length);
-        bmp.UnlockBits(data);
-        return px;
+        IntPtr bitmap = Native.FPDFBitmap_CreateEx(width, height, format, scan0, stride);
+        int ok = Native.FPDFImageObj_SetBitmap(IntPtr.Zero, 0, obj, bitmap);
+        Native.FPDFBitmap_Destroy(bitmap);
+        return ok != 0;
     }
+
+    private const int GrayTolerance = 6;            // менша різниця каналів — піксель вважаємо сірим
+    private const int JpegQuality = 88;
+    private const double JpegAdvantage = 1.3;       // JPEG беремо, лише якщо він помітно менший
 
     private static bool LoadJpeg(IntPtr obj, byte[] jpeg)
     {

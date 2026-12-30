@@ -12,9 +12,9 @@ class MainForm : Form
 {
     public MainForm(string file)
     {
-        using (Graphics graphics = CreateGraphics()) _scale = graphics.DpiX / 96f;
+        using (Graphics graphics = CreateGraphics()) _scale = graphics.DpiX / Units.ScreenDpi;
         Font = new Font("Segoe UI", 9f);
-        Text = "Підпис PDF";
+        Text = Program.Title;
         try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch (Exception) { }
         StartPosition = FormStartPosition.CenterScreen;
         Rectangle wa = Screen.PrimaryScreen.WorkingArea;
@@ -23,7 +23,7 @@ class MainForm : Form
         KeyPreview = true;
         AllowDrop = true;
 
-        _view = new PdfView(96 * _scale)
+        _view = new PdfView(Units.ScreenDpi * _scale)
         {
             Dock = DockStyle.Fill
         };
@@ -237,7 +237,7 @@ class MainForm : Form
         _saveButton.Enabled = _saveAsButton.Enabled = _doc != null && dirty;
         _pageLabel.Text = _doc == null ? "" : $"Сторінка {_view.CurrentPage + 1} з {_view.PageCount}   ·   {_view.ZoomPercent}%";
         UpdateDpi();
-        Text = _path == null ? "Підпис PDF" : $"{(dirty ? "● " : "")}{Path.GetFileName(_path)} — Підпис PDF";
+        Text = _path == null ? Program.Title : $"{(dirty ? "● " : "")}{Path.GetFileName(_path)} — {Program.Title}";
         string text;
         if (_library.Items.Count == 0) text = "Додайте PNG зі своїм підписом — він збережеться в бібліотеці.";
         else if (_doc == null) text = "Відкрийте PDF.";
@@ -271,8 +271,8 @@ class MainForm : Form
         _dpiButton.ToolTipText = tip;
     }
 
-    private void Error(string text) => MessageBox.Show(this, text, "Підпис PDF", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-    private DialogResult Ask(string text, MessageBoxButtons buttons) => MessageBox.Show(this, text, "Підпис PDF", buttons, MessageBoxIcon.Question);
+    private void Error(string text) => MessageBox.Show(this, text, Program.Title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+    private DialogResult Ask(string text, MessageBoxButtons buttons) => MessageBox.Show(this, text, Program.Title, buttons, MessageBoxIcon.Question);
 
     // ---------- документ ----------
 
@@ -445,7 +445,7 @@ class MainForm : Form
         {
             if (Ask($"Видалити підпис «{signature.Name}» з бібліотеки?", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
             try { File.Delete(signature.Path); } catch (Exception ex) { Error(ex.Message); }
-            Settings.Set($"width.{signature.Name}", null);
+            Library.ForgetWidth(signature);
             ReloadLibrary(null);
         });
         menu.Show(_list, e.Location);
@@ -460,7 +460,7 @@ class MainForm : Form
         {
             if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) throw new ArgumentException("Назва містить недопустимі символи.");
             File.Move(signature.Path, Path.Combine(Library.Folder, $"{name}.png"));
-            Settings.Set($"width.{signature.Name}", null);
+            Library.ForgetWidth(signature);
             signature.Path = Path.Combine(Library.Folder, $"{name}.png");
             Library.SaveWidth(signature);
         }
@@ -562,7 +562,7 @@ static class Prompt
         form.AutoScaleDimensions = new SizeF(96, 96);
         form.AutoScaleMode = AutoScaleMode.Dpi;
         form.Font = owner.Font;
-        form.Text = "Підпис PDF";
+        form.Text = Program.Title;
         form.FormBorderStyle = FormBorderStyle.FixedDialog;
         form.MinimizeBox = form.MaximizeBox = form.ShowInTaskbar = false;
         form.StartPosition = FormStartPosition.CenterParent;
