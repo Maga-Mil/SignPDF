@@ -13,7 +13,9 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <AssemblyTitle>Підпис PDF</AssemblyTitle>
-    <Version>1.2.0</Version>
+    <Version>1.2.1</Version>
+    <!-- Щоб у готовий exe не потрапляв шлях до папки розробника. -->
+    <PathMap Condition="'$(Configuration)' == 'Release'">$(MSBuildProjectDirectory)=/_/SignPdf</PathMap>
     <!-- Тести лежать у підпапці: без цього їхні файли потрапили б у збірку додатка. -->
     <DefaultItemExcludes>$(DefaultItemExcludes);tests/**</DefaultItemExcludes>
   </PropertyGroup>
