@@ -12,18 +12,19 @@ static class PageImage
 {
     public static bool Load(IntPtr obj, Bitmap bmp)
     {
+        int width = bmp.Width, height = bmp.Height;     // виклик GDI+, у циклі по пікселях задорогий
         byte[] px = Pixels.Read(bmp, PixelFormat.Format32bppRgb);
         bool gray = true;
         for (int i = 0; i < px.Length && gray; i += 4)
             gray = Math.Abs(px[i] - px[i + 1]) < GrayTolerance && Math.Abs(px[i + 1] - px[i + 2]) < GrayTolerance;
 
         // Дані без втрат: 1 байт на піксель для сірих сторінок, 3 — для кольорових.
-        int bpp = gray ? 1 : 3, stride = (bmp.Width * bpp + 3) / 4 * 4;
-        var raw = new byte[stride * bmp.Height];
-        for (int y = 0; y < bmp.Height; y++)
-            for (int x = 0; x < bmp.Width; x++)
+        int bpp = gray ? 1 : 3, stride = (width * bpp + 3) / 4 * 4;
+        var raw = new byte[stride * height];
+        for (int y = 0; y < height; y++)
+            for (int x = 0; x < width; x++)
             {
-                int src = (y * bmp.Width + x) * 4, dst = y * stride + x * bpp;
+                int src = (y * width + x) * 4, dst = y * stride + x * bpp;
                 if (gray) raw[dst] = px[src + 1];
                 else { raw[dst] = px[src]; raw[dst + 1] = px[src + 1]; raw[dst + 2] = px[src + 2]; }
             }

@@ -123,17 +123,18 @@ class Library
     /// </summary>
     public static Bitmap ForDpi(Bitmap src, float widthPt, int dpi)
     {
-        double scale = dpi <= 0 ? 1 : Math.Min(1.0, (double)widthPt / Units.PointsPerInch * dpi / src.Width);
-        int width = Math.Max(1, (int)Math.Round(src.Width * scale)), height = Math.Max(1, (int)Math.Round(src.Height * scale));
-        if (dpi <= 0 || width >= src.Width) return src.Clone(new Rectangle(0, 0, src.Width, src.Height), PixelFormat.Format32bppArgb);
+        int srcWidth = src.Width, srcHeight = src.Height;     // виклик GDI+, у циклі по пікселях задорогий
+        double scale = dpi <= 0 ? 1 : Math.Min(1.0, (double)widthPt / Units.PointsPerInch * dpi / srcWidth);
+        int width = Math.Max(1, (int)Math.Round(srcWidth * scale)), height = Math.Max(1, (int)Math.Round(srcHeight * scale));
+        if (dpi <= 0 || width >= srcWidth) return src.Clone(new Rectangle(0, 0, srcWidth, srcHeight), PixelFormat.Format32bppArgb);
 
         byte[] source = Pixels.Read(src);
         var result = new byte[width * height * 4];
-        double sx = (double)src.Width / width, sy = (double)src.Height / height;
+        double sx = (double)srcWidth / width, sy = (double)srcHeight / height;
         for (int y = 0; y < height; y++)
             for (int x = 0; x < width; x++)
             {
-                double x0 = x * sx, x1 = Math.Min(src.Width, x0 + sx), y0 = y * sy, y1 = Math.Min(src.Height, y0 + sy);
+                double x0 = x * sx, x1 = Math.Min(srcWidth, x0 + sx), y0 = y * sy, y1 = Math.Min(srcHeight, y0 + sy);
                 double sumA = 0, sumR = 0, sumG = 0, sumB = 0, area = 0;
                 for (int srcY = (int)y0; srcY < y1; srcY++)
                 {
@@ -141,7 +142,7 @@ class Library
                     for (int srcX = (int)x0; srcX < x1; srcX++)
                     {
                         double weight = weightY * (Math.Min(x1, srcX + 1) - Math.Max(x0, srcX));
-                        int srcIndex = (srcY * src.Width + srcX) * 4;
+                        int srcIndex = (srcY * srcWidth + srcX) * 4;
                         double alphaWeight = weight * source[srcIndex + 3];
                         sumB += alphaWeight * source[srcIndex]; sumG += alphaWeight * source[srcIndex + 1]; sumR += alphaWeight * source[srcIndex + 2]; sumA += alphaWeight; area += weight;
                     }
