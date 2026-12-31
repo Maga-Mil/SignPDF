@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
@@ -10,14 +11,14 @@ namespace SignPdf;
 
 class MainForm : Form
 {
-    public MainForm(string file)
+    public MainForm(string? file)
     {
         using (Graphics graphics = CreateGraphics()) _scale = graphics.DpiX / Units.ScreenDpi;
         Font = new Font("Segoe UI", 9f);
         Text = Program.Title;
         try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch (Exception) { }
         StartPosition = FormStartPosition.CenterScreen;
-        Rectangle wa = Screen.PrimaryScreen.WorkingArea;
+        Rectangle wa = Screen.PrimaryScreen!.WorkingArea;
         Size = new Size(Math.Min(S(1100), wa.Width), Math.Min(S(900), wa.Height));
         MinimumSize = new Size(S(560), S(400));
         KeyPreview = true;
@@ -96,8 +97,8 @@ class MainForm : Form
     private readonly float _scale;           // масштаб DPI
 
     private ToolStripButton _saveButton, _saveAsButton;
-    private PdfDoc _doc;
-    private string _path, _password;
+    private PdfDoc? _doc;
+    private string? _path, _password;
     private bool _syncing;
 
     private int S(int px) => (int)Math.Round(px * _scale);
@@ -146,6 +147,7 @@ class MainForm : Form
         return side;
     }
 
+    [MemberNotNull(nameof(_saveButton), nameof(_saveAsButton))]
     private void BuildToolbar()
     {
         _bar.GripStyle = ToolStripGripStyle.Hidden;
@@ -187,7 +189,7 @@ class MainForm : Form
         }
         _dpiButton.DropDownOpening += (_, _) =>
         {
-            foreach (ToolStripMenuItem option in _dpiButton.DropDownItems) option.Checked = (int)option.Tag == Library.Dpi;
+            foreach (ToolStripMenuItem option in _dpiButton.DropDownItems) option.Checked = (int)option.Tag! == Library.Dpi;
         };
     }
 
@@ -238,7 +240,7 @@ class MainForm : Form
         return button;
     }
 
-    private void OnFirstShown(string file)
+    private void OnFirstShown(string? file)
     {
         if (file != null) OpenFile(file);
         _view.Focus();
@@ -318,8 +320,8 @@ class MainForm : Form
         {
             file = Path.GetFullPath(file);
             byte[] data = File.ReadAllBytes(file);
-            string pwd = null;
-            PdfDoc document = null;
+            string? pwd = null;
+            PdfDoc? document = null;
             while (document == null)
             {
                 try { document = new PdfDoc(data, pwd); }
@@ -339,7 +341,7 @@ class MainForm : Form
 
     private void Show(PdfDoc document, bool keep)
     {
-        PdfDoc old = _doc;
+        PdfDoc? old = _doc;
         _doc = document;
         _view.SetDocument(document, keep);
         old?.Dispose();
@@ -348,7 +350,7 @@ class MainForm : Form
 
     private bool SaveSame()
     {
-        if (_doc == null || _view.Stamps.Count == 0) return false;
+        if (_doc == null || _path == null || _view.Stamps.Count == 0) return false;
         if (Library.Rasterize && Settings.Get("app.rasterwarned", "") == "")
         {
             const string Question = "Увімкнено «Сторінку в зображення», а файл буде перезаписано. "
@@ -358,7 +360,7 @@ class MainForm : Form
             if (Ask(Question, MessageBoxButtons.YesNo) != DialogResult.Yes) return false;
             Settings.Set("app.rasterwarned", "1");
         }
-        return SaveTo(_path);
+        return SaveTo(_doc, _path);
     }
 
     private bool SaveAs()
@@ -369,21 +371,21 @@ class MainForm : Form
         dialog.InitialDirectory = Settings.Dir("save") != "" ? Settings.Dir("save") : Path.GetDirectoryName(_path);
         dialog.FileName = $"{Path.GetFileNameWithoutExtension(_path)} (підписано).pdf";
         if (dialog.ShowDialog(this) != DialogResult.OK) return false;
-        if (!SaveTo(dialog.FileName)) return false;
+        if (!SaveTo(_doc, dialog.FileName)) return false;
         Settings.Set("dir.save", Path.GetDirectoryName(dialog.FileName));
         return true;
     }
 
-    private bool SaveTo(string target)
+    private bool SaveTo(PdfDoc document, string target)
     {
         const string Question = "У цьому PDF вже є електронний підпис (КЕП/ЕЦП). Після додавання зображення він стане недійсним.\n\nУсе одно зберегти?";
-        if (_doc.HasDigitalSignature && Ask(Question, MessageBoxButtons.YesNo) != DialogResult.Yes)
+        if (document.HasDigitalSignature && Ask(Question, MessageBoxButtons.YesNo) != DialogResult.Yes)
             return false;
-        PdfDoc check = null;
+        PdfDoc? check = null;
         try
         {
             Cursor.Current = Cursors.WaitCursor;
-            byte[] data = _doc.SaveWithStamps(_view.Stamps, Library.RasterDpi);
+            byte[] data = document.SaveWithStamps(_view.Stamps, Library.RasterDpi);
             check = new PdfDoc(data, _password);     // відкриваємо результат ще до запису на диск
             SafeFile.Write(target, data);
         }
@@ -408,7 +410,7 @@ class MainForm : Form
 
     // ---------- бібліотека ----------
 
-    private void ReloadLibrary(string select)
+    private void ReloadLibrary(string? select)
     {
         _view.Armed = null;
         _library.Load();
@@ -440,7 +442,7 @@ class MainForm : Form
         _syncing = false;
     }
 
-    private void DrawItem(object sender, DrawItemEventArgs e)
+    private void DrawItem(object? sender, DrawItemEventArgs e)
     {
         if (e.Index < 0 || e.Index >= _library.Items.Count) return;
         Signature signature = _library.Items[e.Index];
@@ -460,7 +462,7 @@ class MainForm : Form
         e.Graphics.DrawLine(pen, e.Bounds.Left, e.Bounds.Bottom - 1, e.Bounds.Right, e.Bounds.Bottom - 1);
     }
 
-    private void ListMouseDown(object sender, MouseEventArgs e)
+    private void ListMouseDown(object? sender, MouseEventArgs e)
     {
         if (e.Button != MouseButtons.Right) return;
         int index = _list.IndexFromPoint(e.Location);
@@ -480,7 +482,7 @@ class MainForm : Form
 
     private void Rename(Signature signature)
     {
-        string name = Prompt.Show(this, "Нова назва:", signature.Name, false);
+        string? name = Prompt.Show(this, "Нова назва:", signature.Name, false);
         if (string.IsNullOrWhiteSpace(name) || name.Trim() == signature.Name) return;
         name = name.Trim();
         try
@@ -508,7 +510,7 @@ class MainForm : Form
 
     private void AddImages(IEnumerable<string> files)
     {
-        string last = null;
+        string? last = null;
         foreach (string file in files)
         {
             try
@@ -528,34 +530,35 @@ class MainForm : Form
     // ---------- drag&drop, буфер ----------
 
     /// <summary>Приймає і звичайний шлях, і file:///… з адресного рядка браузера.</summary>
-    private static string ParsePath(string text)
+    private static string? ParsePath(string? text)
     {
         if (string.IsNullOrEmpty(text)) return null;
         text = text.Trim().Trim('"');
-        if (text.StartsWith("file:", StringComparison.OrdinalIgnoreCase) && Uri.TryCreate(text, UriKind.Absolute, out Uri uri)) text = uri.LocalPath;
+        if (text.StartsWith("file:", StringComparison.OrdinalIgnoreCase) && Uri.TryCreate(text, UriKind.Absolute, out Uri? uri)) text = uri.LocalPath;
         return text.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) && File.Exists(text) ? text : null;
     }
 
-    private static string[] DroppedFiles(IDataObject data)
+    private static string[] DroppedFiles(IDataObject? data)
     {
-        if (data.GetDataPresent(DataFormats.FileDrop)) return (string[])data.GetData(DataFormats.FileDrop);
-        string path = data.GetDataPresent(DataFormats.UnicodeText) ? ParsePath(data.GetData(DataFormats.UnicodeText) as string) : null;
+        if (data == null) return [];
+        if (data.GetDataPresent(DataFormats.FileDrop)) return data.GetData(DataFormats.FileDrop) as string[] ?? [];
+        string? path = data.GetDataPresent(DataFormats.UnicodeText) ? ParsePath(data.GetData(DataFormats.UnicodeText) as string) : null;
         return path == null ? [] : [path];
     }
 
-    private void OnDragEnterFile(object sender, DragEventArgs e)
+    private void OnDragEnterFile(object? sender, DragEventArgs e)
     {
         if (DroppedFiles(e.Data).Length == 0) return;
         e.Effect = (e.AllowedEffect & DragDropEffects.Copy) != 0 ? DragDropEffects.Copy : DragDropEffects.Link;
     }
 
-    private void OnDropFile(object sender, DragEventArgs e)
+    private void OnDropFile(object? sender, DragEventArgs e)
     {
         string[] files = DroppedFiles(e.Data);
         BeginInvoke(() =>
         {
             var images = new List<string>();
-            string pdf = null;
+            string? pdf = null;
             foreach (string file in files)
                 if (file.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) pdf = file;
                 else if (File.Exists(file)) images.Add(file);
@@ -566,8 +569,7 @@ class MainForm : Form
 
     private void PasteFile()
     {
-        IDataObject data = Clipboard.GetDataObject();
-        string[] files = data == null ? [] : DroppedFiles(data);
+        string[] files = DroppedFiles(Clipboard.GetDataObject());
         if (files.Length > 0 && files[0].EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) OpenFile(files[0]);
     }
 
@@ -585,7 +587,7 @@ class MainForm : Form
 /// <summary>Однорядковий діалог вводу.</summary>
 static class Prompt
 {
-    public static string Show(Form owner, string label, string value, bool secret)
+    public static string? Show(Form owner, string label, string value, bool secret)
     {
         using var form = new Form();
         using var box = new TextBox();

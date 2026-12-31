@@ -8,7 +8,7 @@ static class SafeFile
 {
     /// <summary>Пише дані в тимчасовий файл поруч і лише тоді замінює ним цільовий.</summary>
     /// <param name="copy">Копіювання з перезаписом; тести підміняють його, щоб імітувати збій.</param>
-    public static void Write(string target, byte[] data, Action<string, string> copy = null)
+    public static void Write(string target, byte[] data, Action<string, string>? copy = null)
     {
         string temp = $"{target}.signpdf.tmp";
         bool existed = File.Exists(target);

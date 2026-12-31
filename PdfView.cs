@@ -14,7 +14,7 @@ class PdfView : ScrollableControl
     public readonly List<Stamp> Stamps = [];
 
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    public Signature Armed
+    public Signature? Armed
     {
         get => _armed;
         set
@@ -161,7 +161,7 @@ class PdfView : ScrollableControl
             Rectangle rect = PageRect(i);
             if (rect.Bottom < 0 || rect.Top > ClientSize.Height) continue;
             visible.Add(i);
-            if (!_cache.TryGetValue(i, out Bitmap bitmap)) _cache[i] = bitmap = _doc.Render(i, rect.Width, rect.Height);
+            if (!_cache.TryGetValue(i, out Bitmap? bitmap)) _cache[i] = bitmap = _doc.Render(i, rect.Width, rect.Height);
             graphics.DrawImageUnscaled(bitmap, rect.Location);
         }
         foreach (int cachedPage in new List<int>(_cache.Keys))
@@ -179,12 +179,12 @@ class PdfView : ScrollableControl
             DrawSignature(graphics, stamp.Signature, corners, 1);
             if (stamp == _selected) DrawFrame(graphics, stamp, corners);
         }
-        int page = _armed == null ? -1 : PageAt(_mouse, false, out _);
-        if (page >= 0)
+        if (_armed != null && PageAt(_mouse, false, out _) >= 0)
         {
             float width = _armed.WidthMm * Units.PointsPerMm * _zoom, height = width * _armed.Aspect;
             var ghost = new Stamp
             {
+                Signature = _armed,
                 Rect = new RectangleF(_mouse.X - width / 2, _mouse.Y - height / 2, width, height),
                 Angle = _armedAngle
             };
@@ -208,7 +208,7 @@ class PdfView : ScrollableControl
             PlaceStamp(e.Location);
             return;
         }
-        Stamp hit = HitTest(e.Location, out Drag part);
+        Stamp? hit = HitTest(e.Location, out Drag part);
         _selected = hit;
         NotifyChanged();
         if (hit != null)
@@ -255,7 +255,7 @@ class PdfView : ScrollableControl
         else if (_armed != null) Invalidate();
         else
         {
-            Stamp hit = HitTest(e.Location, out Drag part);
+            Stamp? hit = HitTest(e.Location, out Drag part);
             Cursor = hit == null ? Cursors.Default
                 : part == Drag.Rotate ? Cursors.Hand
                 : part == Drag.Resize ? Cursors.SizeNWSE
@@ -321,14 +321,14 @@ class PdfView : ScrollableControl
     private const float MinZoom = 0.2f, MaxZoom = 5f, MaxFitZoom = 1.6f;      // 1 — справжній розмір
     private const float RotateHandleOffset = 24, AngleLabelOffset = 26;       // над підписом, пікселів за масштабу 100 %
 
-    private PdfDoc _doc;
+    private PdfDoc? _doc;
     private float _zoom = 1;                 // пікселів на пункт
     private bool _fitWidth = true;
     private readonly float _dpi;
     private Rectangle[] _layout = [];   // у координатах контенту
     private readonly Dictionary<int, Bitmap> _cache = [];
-    private Stamp _selected;
-    private Signature _armed;
+    private Stamp? _selected;
+    private Signature? _armed;
     private float _armedAngle;     // поворот підпису «в руці», діє до вибору іншого
     private Point _mouse = new(-1, -1);
     private Drag _drag;
@@ -517,6 +517,7 @@ class PdfView : ScrollableControl
     /// <summary>Ставить підпис «з руки» центром у точку й одразу починає його тягнути.</summary>
     private void PlaceStamp(Point location)
     {
+        if (_doc == null || _armed == null) return;
         int page = PageAt(location, false, out PointF pt);
         if (page < 0) return;
         float width = Math.Min(_armed.WidthMm * Units.PointsPerMm, _doc.PageSizes[page].Width), height = width * _armed.Aspect;
@@ -551,7 +552,7 @@ class PdfView : ScrollableControl
         Cursor = Cursors.SizeAll;
     }
 
-    private Stamp HitTest(Point point, out Drag part)
+    private Stamp? HitTest(Point point, out Drag part)
     {
         part = Drag.Move;
         if (_selected != null)

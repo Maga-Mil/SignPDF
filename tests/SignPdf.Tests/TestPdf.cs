@@ -26,9 +26,9 @@ static class TestPdf
         ["пароль"] = () => Build(password: Password)
     };
 
-    public static string PasswordFor(string name) => name == "пароль" ? Password : null;
+    public static string? PasswordFor(string name) => name == "пароль" ? Password : null;
 
-    public static byte[] Build(int pages = 1, string pageExtra = "", string tail = "", bool form = false, bool scan = false, string password = null)
+    public static byte[] Build(int pages = 1, string pageExtra = "", string tail = "", bool form = false, bool scan = false, string? password = null)
     {
         int contentId = 3 + pages, fontId = contentId + 1, extraId = fontId + 1;
         string content = $"BT /F 24 Tf 100 600 Td ({Text}) Tj ET 1 0 0 rg 100 300 100 80 re f {tail}";
@@ -37,7 +37,7 @@ static class TestPdf
         string images = scan ? $"/XObject<</Scan {extraId} 0 R>>" : "";
         string annotations = form ? $"/Annots[{extraId} 0 R]" : "";
 
-        var objects = new List<(string Dictionary, byte[] Stream)>
+        var objects = new List<(string Dictionary, byte[]? Stream)>
         {
             ($"<</Type/Catalog/Pages 2 0 R{(form ? $"/AcroForm<</Fields[{extraId} 0 R]>>" : "")}>>", null),
             ($"<</Type/Pages/Count {pages}/Kids[{kids}]>>", null)
@@ -59,10 +59,10 @@ static class TestPdf
     private static readonly byte[] _padding = Convert.FromHexString("28BF4E5E4E758A4164004E56FFFA01082E2E00B6D0683E802F0CA9FE6453697A");
     private static readonly byte[] _id = Convert.FromHexString("00112233445566778899AABBCCDDEEFF");
 
-    private static byte[] Write(List<(string Dictionary, byte[] Stream)> objects, string password)
+    private static byte[] Write(List<(string Dictionary, byte[]? Stream)> objects, string? password)
     {
         const int Permissions = -4;
-        byte[] fileKey = null;
+        byte[]? fileKey = null;
         string encrypt = "";
         if (password != null)
         {
@@ -80,7 +80,7 @@ static class TestPdf
         for (int i = 0; i < objects.Count; i++)
         {
             int id = i + 1;
-            (string dictionary, byte[] stream) = objects[i];
+            (string dictionary, byte[]? stream) = objects[i];
             offsets.Add(file.Position);
             Append($"{id} 0 obj\n");
             if (stream == null) Append(dictionary);

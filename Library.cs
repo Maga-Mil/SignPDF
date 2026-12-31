@@ -13,8 +13,8 @@ class Signature
 {
     public const float MinWidthMm = 5, MaxWidthMm = 200, DefaultWidthMm = 40;
 
-    public string Path;
-    public Bitmap Image;      // завжди Format32bppArgb
+    public required string Path;
+    public required Bitmap Image;      // завжди Format32bppArgb
     public float WidthMm;     // останній використаний розмір
     public string Name => System.IO.Path.GetFileNameWithoutExtension(Path);
     public float Aspect => (float)Image.Height / Image.Width;
@@ -29,9 +29,9 @@ static class Settings
     public static readonly string Root = AppContext.GetData(FolderOverride) as string
         ?? System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SignPdf");
 
-    public static string Get(string key, string def) => _map.TryGetValue(key, out string value) ? value : def;
+    public static string Get(string key, string def) => _map.TryGetValue(key, out string? value) ? value : def;
 
-    public static void Set(string key, string value)
+    public static void Set(string key, string? value)
     {
         if (value == null) _map.Remove(key);
         else _map[key] = value;

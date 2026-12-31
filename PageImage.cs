@@ -77,7 +77,7 @@ static class PageImage
 
     private static byte[] Jpeg(Bitmap bmp, long quality)
     {
-        ImageCodecInfo codec = Array.Find(ImageCodecInfo.GetImageEncoders(), encoder => encoder.FormatID == ImageFormat.Jpeg.Guid);
+        ImageCodecInfo codec = Array.Find(ImageCodecInfo.GetImageEncoders(), encoder => encoder.FormatID == ImageFormat.Jpeg.Guid)!;     // є в кожній Windows
         using var parameters = new EncoderParameters(1);
         using var ms = new MemoryStream();
         parameters.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, quality);

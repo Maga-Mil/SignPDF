@@ -131,7 +131,7 @@ public class SaveTests
     }
 
     [Theory, InlineData(null), InlineData("wrong")]
-    public void Wrong_password_is_reported(string password) =>
+    public void Wrong_password_is_reported(string? password) =>
         Assert.Throws<PdfPasswordException>(() => new PdfDoc(TestPdf.Build(password: TestPdf.Password), password));
 
     [Fact]

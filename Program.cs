@@ -11,7 +11,7 @@ static class Shell
     {
         get
         {
-            using RegistryKey key = Registry.CurrentUser.OpenSubKey(Key);
+            using RegistryKey? key = Registry.CurrentUser.OpenSubKey(Key);
             return key != null;
         }
     }
@@ -32,8 +32,8 @@ static class Shell
     {
         try
         {
-            using (RegistryKey key = Registry.CurrentUser.OpenSubKey(Key + @"\command"))
-                if (key == null || (string)key.GetValue("") == Command) return;
+            using (RegistryKey? key = Registry.CurrentUser.OpenSubKey(Key + @"\command"))
+                if (key == null || (string?)key.GetValue("") == Command) return;
             Register();
         }
         catch (Exception) { }

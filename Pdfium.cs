@@ -51,7 +51,7 @@ static class Native
 
     [DllImport(Dll)] public static extern void FPDF_InitLibrary();
     [DllImport(Dll)] public static extern Error FPDF_GetLastError();
-    [DllImport(Dll)] public static extern IntPtr FPDF_LoadMemDocument(IntPtr data, int size, byte[] password);
+    [DllImport(Dll)] public static extern IntPtr FPDF_LoadMemDocument(IntPtr data, int size, byte[]? password);
     [DllImport(Dll)] public static extern void FPDF_CloseDocument(IntPtr doc);
     [DllImport(Dll)] public static extern int FPDF_GetPageCount(IntPtr doc);
     [DllImport(Dll)] public static extern int FPDF_GetPageSizeByIndexF(IntPtr doc, int index, out FsSizeF size);
@@ -96,7 +96,7 @@ class Stamp
 {
     public int Page;
     public RectangleF Rect;
-    public Signature Signature;
+    public required Signature Signature;
     public float Angle;     // градуси за годинниковою стрілкою, навколо центра Rect
 
     public PointF Center => new(Rect.X + Rect.Width / 2, Rect.Y + Rect.Height / 2);
@@ -142,7 +142,7 @@ class PdfDoc : IDisposable
 
     public bool HasDigitalSignature => Native.FPDF_GetSignatureCount(_doc) > 0;
 
-    public PdfDoc(byte[] data, string pwd) : this(data, pwd == null ? null : Encoding.UTF8.GetBytes($"{pwd}\0")) { }
+    public PdfDoc(byte[] data, string? pwd) : this(data, pwd == null ? null : Encoding.UTF8.GetBytes($"{pwd}\0")) { }
 
     public Bitmap Render(int index, int width, int height)
     {
@@ -215,12 +215,12 @@ class PdfDoc : IDisposable
 
     private static bool _initialized;
     private readonly byte[] _bytes;
-    private readonly byte[] _password;
+    private readonly byte[]? _password;
     private GCHandle _pin;
     private IntPtr _doc;
     private readonly HashSet<int> _formsShown = [];
 
-    private PdfDoc(byte[] data, byte[] pwd)
+    private PdfDoc(byte[] data, byte[]? pwd)
     {
         if (!_initialized)
         {
