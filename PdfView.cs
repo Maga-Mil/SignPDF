@@ -84,7 +84,11 @@ class PdfView : ScrollableControl
         NotifyViewChanged();
     }
 
-    public void FitWidth() { _fitWidth = true; Rezoom(_zoom, new Point(0, 0)); }
+    public void FitWidth()
+    {
+        _fitWidth = true;
+        Rezoom(_zoom, new Point(0, 0));
+    }
 
     public void ZoomBy(float factor) => ZoomAt(factor, new Point(ClientSize.Width / 2, ClientSize.Height / 2));
 
@@ -161,7 +165,11 @@ class PdfView : ScrollableControl
             graphics.DrawImageUnscaled(bitmap, rect.Location);
         }
         foreach (int cachedPage in new List<int>(_cache.Keys))
-            if (visible.Count > 0 && (cachedPage < visible[0] - 2 || cachedPage > visible[^1] + 2)) { _cache[cachedPage].Dispose(); _cache.Remove(cachedPage); }
+            if (visible.Count > 0 && (cachedPage < visible[0] - 2 || cachedPage > visible[^1] + 2))
+            {
+                _cache[cachedPage].Dispose();
+                _cache.Remove(cachedPage);
+            }
 
         graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
         graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
@@ -171,7 +179,7 @@ class PdfView : ScrollableControl
             DrawSignature(graphics, stamp.Signature, corners, 1);
             if (stamp == _selected) DrawFrame(graphics, stamp, corners);
         }
-        int page = _armed == null ? -1 : PageAt(_mouse, false, out PointF pt);
+        int page = _armed == null ? -1 : PageAt(_mouse, false, out _);
         if (page >= 0)
         {
             float width = _armed.WidthMm * Units.PointsPerMm * _zoom, height = width * _armed.Aspect;
@@ -190,8 +198,16 @@ class PdfView : ScrollableControl
         base.OnMouseDown(e);
         Focus();
         if (_doc == null) return;
-        if (e.Button == MouseButtons.Right && _armed != null) { Armed = null; return; }
-        if (e.Button == MouseButtons.Left && _armed != null) { PlaceStamp(e.Location); return; }
+        if (e.Button == MouseButtons.Right && _armed != null)
+        {
+            Armed = null;
+            return;
+        }
+        if (e.Button == MouseButtons.Left && _armed != null)
+        {
+            PlaceStamp(e.Location);
+            return;
+        }
         Stamp hit = HitTest(e.Location, out Drag part);
         _selected = hit;
         NotifyChanged();
@@ -240,7 +256,10 @@ class PdfView : ScrollableControl
         else
         {
             Stamp hit = HitTest(e.Location, out Drag part);
-            Cursor = hit != null && part == Drag.Rotate ? Cursors.Hand : hit != null && part == Drag.Resize ? Cursors.SizeNWSE : hit != null ? Cursors.SizeAll : Cursors.Default;
+            Cursor = hit == null ? Cursors.Default
+                : part == Drag.Rotate ? Cursors.Hand
+                : part == Drag.Resize ? Cursors.SizeNWSE
+                : Cursors.SizeAll;
         }
     }
 
@@ -265,11 +284,19 @@ class PdfView : ScrollableControl
         if ((ModifierKeys & (Keys.Control | Keys.Shift)) == (Keys.Control | Keys.Shift))
         {
             int direction = e.Delta > 0 ? 1 : -1;
-            if (_armed != null) { _armedAngle = Normalize(_armedAngle + direction); Invalidate(); }
+            if (_armed != null)
+            {
+                _armedAngle = Normalize(_armedAngle + direction);
+                Invalidate();
+            }
             else if (_selected != null) SetAngle(_selected, _selected.Angle + direction);
             return;
         }
-        if ((ModifierKeys & Keys.Control) != 0) { ZoomAt(factor, e.Location); return; }
+        if ((ModifierKeys & Keys.Control) != 0)
+        {
+            ZoomAt(factor, e.Location);
+            return;
+        }
         if ((ModifierKeys & Keys.Shift) != 0)
         {
             if (_armed != null)
@@ -278,7 +305,11 @@ class PdfView : ScrollableControl
                 Library.SaveWidth(_armed);
                 NotifyChanged();
             }
-            else if (_selected != null) { ResizeStamp(_selected, _selected.Rect.Width * factor, true); Library.SaveWidth(_selected.Signature); }
+            else if (_selected != null)
+            {
+                ResizeStamp(_selected, _selected.Rect.Width * factor, true);
+                Library.SaveWidth(_selected.Signature);
+            }
             return;
         }
         base.OnMouseWheel(e);
@@ -352,14 +383,23 @@ class PdfView : ScrollableControl
 
     private void Relayout()
     {
-        if (_doc == null) { _layout = []; AutoScrollMinSize = Size.Empty; return; }
+        if (_doc == null)
+        {
+            _layout = [];
+            AutoScrollMinSize = Size.Empty;
+            return;
+        }
         float maxW = 1;
         foreach (SizeF size in _doc.PageSizes) maxW = Math.Max(maxW, size.Width);
         if (_fitWidth)
         {
             float zoom = (Width - SystemInformation.VerticalScrollBarWidth - 2 * Gap - 2) / maxW;
             zoom = Math.Clamp(zoom, ZoomFor(MinZoom), ZoomFor(MaxFitZoom));
-            if (Math.Abs(zoom - _zoom) > 0.0001f) { _zoom = zoom; ClearCache(); }
+            if (Math.Abs(zoom - _zoom) > 0.0001f)
+            {
+                _zoom = zoom;
+                ClearCache();
+            }
         }
         int content = (int)(maxW * _zoom) + 2 * Gap;
         int width = Math.Max(content, Width - SystemInformation.VerticalScrollBarWidth - 2);
@@ -390,7 +430,11 @@ class PdfView : ScrollableControl
             Rectangle rect = PageRect(i);
             int dist = point.Y < rect.Top ? rect.Top - point.Y : point.Y >= rect.Bottom ? point.Y - rect.Bottom + 1 : 0;
             if (!nearest && !rect.Contains(point)) continue;
-            if (dist < bestDist) { best = i; bestDist = dist; }
+            if (dist < bestDist)
+            {
+                best = i;
+                bestDist = dist;
+            }
         }
         if (best >= 0) pt = ToPt(best, point);
         return best;
@@ -515,8 +559,16 @@ class PdfView : ScrollableControl
             RectangleF resizeHandle = HandleAt(CornersOnScreen(_selected)[2]), rotateHandle = HandleAt(RotateHandle(_selected));
             resizeHandle.Inflate(4, 4);
             rotateHandle.Inflate(5, 5);
-            if (rotateHandle.Contains(point)) { part = Drag.Rotate; return _selected; }
-            if (resizeHandle.Contains(point)) { part = Drag.Resize; return _selected; }
+            if (rotateHandle.Contains(point))
+            {
+                part = Drag.Rotate;
+                return _selected;
+            }
+            if (resizeHandle.Contains(point))
+            {
+                part = Drag.Resize;
+                return _selected;
+            }
         }
         for (int i = Stamps.Count - 1; i >= 0; i--)
         {

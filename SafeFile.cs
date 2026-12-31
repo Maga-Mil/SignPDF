@@ -15,7 +15,8 @@ static class SafeFile
         try
         {
             File.WriteAllBytes(temp, data);
-            if (existed) Replace(temp, target, copy ?? CopyOver); else File.Move(temp, target);
+            if (existed) Replace(temp, target, copy ?? CopyOver);
+            else File.Move(temp, target);
         }
         finally
         {
@@ -43,7 +44,11 @@ static class SafeFile
         string backup = $"{target}.signpdf.bak";
         for (int i = 2; File.Exists(backup); i++) backup = $"{target}.signpdf ({i}).bak";
         try { File.Copy(target, backup); }
-        catch (Exception) { TryDelete(backup); throw; }     // до оригіналу ще не торкалися
+        catch (Exception)     // до оригіналу ще не торкалися
+        {
+            TryDelete(backup);
+            throw;
+        }
 
         try { copy(temp, target); }
         catch (Exception ex)

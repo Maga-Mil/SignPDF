@@ -10,7 +10,10 @@ public sealed class PdfViewTests : IDisposable
     private readonly PdfDoc _document = new(TestPdf.Build(pages: 2), null);
     private readonly MouseView _view = new() { Size = new Size(900, 800) };
 
-    public PdfViewTests() => _view.SetDocument(_document, false);
+    public PdfViewTests()
+    {
+        _view.SetDocument(_document, false);
+    }
 
     public void Dispose()
     {

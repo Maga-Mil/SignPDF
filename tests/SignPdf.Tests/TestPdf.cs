@@ -43,7 +43,8 @@ static class TestPdf
             ($"<</Type/Pages/Count {pages}/Kids[{kids}]>>", null)
         };
         for (int i = 0; i < pages; i++)
-            objects.Add(($"<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents {contentId} 0 R/Resources<</Font<</F {fontId} 0 R>>{images}>>{annotations}{pageExtra}>>", null));
+            objects.Add(($"<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents {contentId} 0 R"
+                + $"/Resources<</Font<</F {fontId} 0 R>>{images}>>{annotations}{pageExtra}>>", null));
         objects.Add(("", Encoding.Latin1.GetBytes(content)));
         objects.Add(("<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>", null));
         if (form)
@@ -135,7 +136,12 @@ static class TestPdf
         var content = new StringBuilder();
         for (int x = 0; x < 595; x += 5)
             for (int y = 0; y < 842; y += 5)
-                content.Append(CultureInfo.InvariantCulture, $"{0.5 + 0.4 * Math.Sin(x * 0.02 + y * 0.013):F3} {0.5 + 0.4 * Math.Cos(x * 0.017 - y * 0.01):F3} {0.5 + 0.3 * Math.Sin(y * 0.03):F3} rg {x} {y} 6 6 re f ");
+            {
+                double red = 0.5 + 0.4 * Math.Sin(x * 0.02 + y * 0.013);
+                double green = 0.5 + 0.4 * Math.Cos(x * 0.017 - y * 0.01);
+                double blue = 0.5 + 0.3 * Math.Sin(y * 0.03);
+                content.Append(CultureInfo.InvariantCulture, $"{red:F3} {green:F3} {blue:F3} rg {x} {y} 6 6 re f ");
+            }
         return content.ToString();
     }
 }

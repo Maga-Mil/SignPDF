@@ -58,7 +58,9 @@ static class Native
     [DllImport(Dll)] public static extern int FPDF_GetSignatureCount(IntPtr doc);
     [DllImport(Dll)] public static extern IntPtr FPDF_LoadPage(IntPtr doc, int index);
     [DllImport(Dll)] public static extern void FPDF_ClosePage(IntPtr page);
-    [DllImport(Dll)] public static extern int FPDF_DeviceToPage(IntPtr page, int x, int y, int w, int h, int rotate, int dx, int dy, out double px, out double py);
+    [DllImport(Dll)]
+    public static extern int FPDF_DeviceToPage(IntPtr page, int x, int y, int w, int h, int rotate,
+        int dx, int dy, out double px, out double py);
     [DllImport(Dll)] public static extern IntPtr FPDFBitmap_CreateEx(int w, int h, BitmapFormat format, IntPtr scan0, int stride);
     [DllImport(Dll)] public static extern void FPDFBitmap_Destroy(IntPtr bmp);
     [DllImport(Dll)] public static extern void FPDF_RenderPageBitmap(IntPtr bmp, IntPtr page, int x, int y, int w, int h, int rotate, RenderFlags flags);
@@ -119,8 +121,10 @@ class Stamp
         {
             PointF[] corners = Corners;
             return RectangleF.FromLTRB(
-                Math.Min(Math.Min(corners[0].X, corners[1].X), Math.Min(corners[2].X, corners[3].X)), Math.Min(Math.Min(corners[0].Y, corners[1].Y), Math.Min(corners[2].Y, corners[3].Y)),
-                Math.Max(Math.Max(corners[0].X, corners[1].X), Math.Max(corners[2].X, corners[3].X)), Math.Max(Math.Max(corners[0].Y, corners[1].Y), Math.Max(corners[2].Y, corners[3].Y)));
+                Math.Min(Math.Min(corners[0].X, corners[1].X), Math.Min(corners[2].X, corners[3].X)),
+                Math.Min(Math.Min(corners[0].Y, corners[1].Y), Math.Min(corners[2].Y, corners[3].Y)),
+                Math.Max(Math.Max(corners[0].X, corners[1].X), Math.Max(corners[2].X, corners[3].X)),
+                Math.Max(Math.Max(corners[0].Y, corners[1].Y), Math.Max(corners[2].Y, corners[3].Y)));
         }
     }
 
@@ -177,7 +181,8 @@ class PdfDoc : IDisposable
         foreach (Stamp stamp in stamps) pages.Add(stamp.Page);
         foreach (int page in pages)
         {
-            double width = (double)PageSizes[page].Width / Units.PointsPerInch * rasterDpi, height = (double)PageSizes[page].Height / Units.PointsPerInch * rasterDpi;
+            double width = (double)PageSizes[page].Width / Units.PointsPerInch * rasterDpi;
+            double height = (double)PageSizes[page].Height / Units.PointsPerInch * rasterDpi;
             double scale = Math.Min(1, Math.Sqrt(MaxRasterPixels / (width * height)));
             using Bitmap bmp = stamped.Render(page, Math.Max(1, (int)(width * scale)), Math.Max(1, (int)(height * scale)));
             clean.ReplaceWithImage(page, bmp);
@@ -187,7 +192,9 @@ class PdfDoc : IDisposable
         {
             EnsureSamePageCount(check);
             foreach (int page in pages)
-                if (!LooksSame(stamped, check, page)) throw new InvalidDataException($"Сторінку {page + 1} не вдалося перетворити на зображення без спотворень. Файл не змінено. Спробуйте зберегти без цієї опції.");
+                if (!LooksSame(stamped, check, page))
+                    throw new InvalidDataException($"Сторінку {page + 1} не вдалося перетворити на зображення без спотворень. "
+                        + "Файл не змінено. Спробуйте зберегти без цієї опції.");
         }
         return result;
     }
@@ -215,7 +222,11 @@ class PdfDoc : IDisposable
 
     private PdfDoc(byte[] data, byte[] pwd)
     {
-        if (!_initialized) { Native.FPDF_InitLibrary(); _initialized = true; }
+        if (!_initialized)
+        {
+            Native.FPDF_InitLibrary();
+            _initialized = true;
+        }
         _bytes = data;
         _password = pwd;
         _pin = GCHandle.Alloc(_bytes, GCHandleType.Pinned);
@@ -231,7 +242,11 @@ class PdfDoc : IDisposable
         PageSizes = new SizeF[count];
         for (int i = 0; i < count; i++)
         {
-            if (Native.FPDF_GetPageSizeByIndexF(_doc, i, out Native.FsSizeF size) == 0 || size.Width < 1 || size.Height < 1) { size.Width = A4Width; size.Height = A4Height; }
+            if (Native.FPDF_GetPageSizeByIndexF(_doc, i, out Native.FsSizeF size) == 0 || size.Width < 1 || size.Height < 1)
+            {
+                size.Width = A4Width;
+                size.Height = A4Height;
+            }
             PageSizes[i] = new SizeF(size.Width, size.Height);
         }
     }
@@ -326,7 +341,11 @@ class PdfDoc : IDisposable
             {
                 EnsureSamePageCount(check);
                 foreach (var kv in byPage)
-                    if (!AllVisible(check, kv.Key, kv.Value)) { ok = false; viaFlatten.Add(kv.Key); }
+                    if (!AllVisible(check, kv.Key, kv.Value))
+                    {
+                        ok = false;
+                        viaFlatten.Add(kv.Key);
+                    }
             }
             if (ok) return result;
         }
@@ -388,23 +407,23 @@ class PdfDoc : IDisposable
         BitmapData data = img.LockBits(new Rectangle(0, 0, img.Width, img.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
         try
         {
-            if (!PageImage.SetBitmap(obj, img.Width, img.Height, Native.BitmapFormat.Bgra, data.Scan0, data.Stride)) throw new InvalidDataException("Не вдалося вставити зображення підпису.");
+            if (!PageImage.SetBitmap(obj, img.Width, img.Height, Native.BitmapFormat.Bgra, data.Scan0, data.Stride))
+                throw new InvalidDataException("Не вдалося вставити зображення підпису.");
         }
         finally { img.UnlockBits(data); }
     }
 
     /// <summary>Розтягує зображення на паралелограм, заданий трьома кутами в координатах сторінки.</summary>
-    private static void SetCorners(IntPtr obj, PointD tl, PointD br, PointD bl)
-    {
+    private static void SetCorners(IntPtr obj, PointD tl, PointD br, PointD bl) =>
         Native.FPDFImageObj_SetMatrix(obj, br.X - bl.X, br.Y - bl.Y, tl.X - bl.X, tl.Y - bl.Y, bl.X, bl.Y);
-    }
 
     /// <summary>Кладе зображення в анотацію-штамп; далі її вливає у вміст FPDFPage_Flatten.</summary>
     private static void AddAsAnnotation(IntPtr page, IntPtr obj, PointD tl, PointD br, PointD bl)
     {
         IntPtr annot = Native.FPDFPage_CreateAnnot(page, Native.AnnotationType.Stamp);
         PointD tr;
-        tr.X = br.X + tl.X - bl.X; tr.Y = br.Y + tl.Y - bl.Y;
+        tr.X = br.X + tl.X - bl.X;
+        tr.Y = br.Y + tl.Y - bl.Y;
         var box = new Native.FsRectF
         {
             Left = (float)Math.Min(Math.Min(bl.X, tr.X), Math.Min(tl.X, br.X)),
@@ -422,7 +441,8 @@ class PdfDoc : IDisposable
     {
         const int Resolution = 1000000;
         PointD point;
-        Native.FPDF_DeviceToPage(page, 0, 0, Resolution, Resolution, 0, (int)Math.Round(relativeX * Resolution), (int)Math.Round(relativeY * Resolution), out point.X, out point.Y);
+        Native.FPDF_DeviceToPage(page, 0, 0, Resolution, Resolution, 0,
+            (int)Math.Round(relativeX * Resolution), (int)Math.Round(relativeY * Resolution), out point.X, out point.Y);
         return point;
     }
 

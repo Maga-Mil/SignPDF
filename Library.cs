@@ -33,7 +33,8 @@ static class Settings
 
     public static void Set(string key, string value)
     {
-        if (value == null) _map.Remove(key); else _map[key] = value;
+        if (value == null) _map.Remove(key);
+        else _map[key] = value;
         try
         {
             Directory.CreateDirectory(Root);
@@ -109,7 +110,8 @@ class Library
                     Path = file,
                     Image = ReadImage(file)
                 };
-                if (!float.TryParse(Settings.Get(WidthKey(signature), ""), NumberStyles.Float, CultureInfo.InvariantCulture, out float mm)) mm = Signature.DefaultWidthMm;
+                if (!float.TryParse(Settings.Get(WidthKey(signature), ""), NumberStyles.Float, CultureInfo.InvariantCulture, out float mm))
+                    mm = Signature.DefaultWidthMm;
                 signature.WidthMm = Math.Clamp(mm, Signature.MinWidthMm, Signature.MaxWidthMm);
                 Items.Add(signature);
             }
@@ -144,12 +146,19 @@ class Library
                         double weight = weightY * (Math.Min(x1, srcX + 1) - Math.Max(x0, srcX));
                         int srcIndex = (srcY * srcWidth + srcX) * 4;
                         double alphaWeight = weight * source[srcIndex + 3];
-                        sumB += alphaWeight * source[srcIndex]; sumG += alphaWeight * source[srcIndex + 1]; sumR += alphaWeight * source[srcIndex + 2]; sumA += alphaWeight; area += weight;
+                        sumB += alphaWeight * source[srcIndex];
+                        sumG += alphaWeight * source[srcIndex + 1];
+                        sumR += alphaWeight * source[srcIndex + 2];
+                        sumA += alphaWeight;
+                        area += weight;
                     }
                 }
                 int alpha = (int)Math.Round(sumA / area), dstIndex = (y * width + x) * 4;
                 if (alpha == 0) continue;
-                result[dstIndex] = (byte)Math.Round(sumB / sumA); result[dstIndex + 1] = (byte)Math.Round(sumG / sumA); result[dstIndex + 2] = (byte)Math.Round(sumR / sumA); result[dstIndex + 3] = (byte)alpha;
+                result[dstIndex] = (byte)Math.Round(sumB / sumA);
+                result[dstIndex + 1] = (byte)Math.Round(sumG / sumA);
+                result[dstIndex + 2] = (byte)Math.Round(sumR / sumA);
+                result[dstIndex + 3] = (byte)alpha;
             }
         var bmp = new Bitmap(width, height, PixelFormat.Format32bppArgb);
         Pixels.Write(bmp, result);
@@ -227,8 +236,10 @@ class Library
             for (int x = 0; x < width; x++)
                 if (px[(y * width + x) * 4 + 3] > VisibleAlpha)
                 {
-                    if (x < x0) x0 = x; if (x > x1) x1 = x;
-                    if (y < y0) y0 = y; if (y > y1) y1 = y;
+                    if (x < x0) x0 = x;
+                    if (x > x1) x1 = x;
+                    if (y < y0) y0 = y;
+                    if (y > y1) y1 = y;
                 }
         if (x1 < 0) throw new InvalidDataException("Зображення повністю прозоре або порожнє.");
         return bmp.Clone(Rectangle.FromLTRB(x0, y0, x1 + 1, y1 + 1), PixelFormat.Format32bppArgb);

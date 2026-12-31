@@ -29,7 +29,11 @@ class MainForm : Form
         };
         _view.Changed += (_, _) => UpdateState();
         _view.ViewChanged += (_, _) => UpdateState();
-        _view.ArmedChanged += (_, _) => { SyncList(); UpdateState(); };
+        _view.ArmedChanged += (_, _) =>
+        {
+            SyncList();
+            UpdateState();
+        };
 
         Panel side = BuildSidePanel();
         BuildToolbar();
@@ -74,7 +78,11 @@ class MainForm : Form
                 if (_view.Nudge(key)) return true;
                 break;
         }
-        if (key is >= Keys.D1 and <= Keys.D9) { Arm(key - Keys.D1); return true; }
+        if (key is >= Keys.D1 and <= Keys.D9)
+        {
+            Arm(key - Keys.D1);
+            return true;
+        }
         return base.ProcessCmdKey(ref msg, key);
     }
 
@@ -112,7 +120,10 @@ class MainForm : Form
         _list.ItemHeight = S(92);
         _list.IntegralHeight = false;
         _list.DrawItem += DrawItem;
-        _list.SelectedIndexChanged += (_, _) => { if (!_syncing) Arm(_list.SelectedIndex); };
+        _list.SelectedIndexChanged += (_, _) =>
+        {
+            if (!_syncing) Arm(_list.SelectedIndex);
+        };
         _list.MouseDown += ListMouseDown;
 
         var add = new Button
@@ -167,10 +178,17 @@ class MainForm : Form
             {
                 Tag = dpi
             };
-            item.Click += (_, _) => { Library.Dpi = dpi; UpdateState(); };
+            item.Click += (_, _) =>
+            {
+                Library.Dpi = dpi;
+                UpdateState();
+            };
             _dpiButton.DropDownItems.Add(item);
         }
-        _dpiButton.DropDownOpening += (_, _) => { foreach (ToolStripMenuItem option in _dpiButton.DropDownItems) option.Checked = (int)option.Tag == Library.Dpi; };
+        _dpiButton.DropDownOpening += (_, _) =>
+        {
+            foreach (ToolStripMenuItem option in _dpiButton.DropDownItems) option.Checked = (int)option.Tag == Library.Dpi;
+        };
     }
 
     private ToolStripControlHost CreateRasterOption()
@@ -182,10 +200,15 @@ class MainForm : Form
             BackColor = Color.Transparent,
             Checked = Library.Rasterize
         };
-        raster.CheckedChanged += (_, _) => { Library.Rasterize = raster.Checked; _view.Focus(); };
+        raster.CheckedChanged += (_, _) =>
+        {
+            Library.Rasterize = raster.Checked;
+            _view.Focus();
+        };
         return new ToolStripControlHost(raster)
         {
-            ToolTipText = "Під час збереження кожна підписана сторінка стане суцільним зображенням:\nпідпис не можна витягти окремою картинкою, але й текст сторінки вже не виділити."
+            ToolTipText = "Під час збереження кожна підписана сторінка стане суцільним зображенням:\n"
+                + "підпис не можна витягти окремою картинкою, але й текст сторінки вже не виділити."
         };
     }
 
@@ -223,7 +246,9 @@ class MainForm : Form
         if (Settings.Get("app.asked", "") == "")
         {
             Settings.Set("app.asked", "1");
-            if (!Shell.IsRegistered && Ask("Додати пункт «Підписати PDF» у меню правого кліку на PDF-файлах?\n\nПрава адміністратора не потрібні. Вимкнути можна в «Налаштуваннях».", MessageBoxButtons.YesNo) == DialogResult.Yes)
+            const string Question = "Додати пункт «Підписати PDF» у меню правого кліку на PDF-файлах?\n\n"
+                + "Права адміністратора не потрібні. Вимкнути можна в «Налаштуваннях».";
+            if (!Shell.IsRegistered && Ask(Question, MessageBoxButtons.YesNo) == DialogResult.Yes)
                 ToggleShell();
         }
         _view.Focus();
@@ -241,7 +266,9 @@ class MainForm : Form
         string text;
         if (_library.Items.Count == 0) text = "Додайте PNG зі своїм підписом — він збережеться в бібліотеці.";
         else if (_doc == null) text = "Відкрийте PDF.";
-        else if (_view.Armed != null) text = "Клацніть на місце підпису.\nShift+колесо — розмір, Ctrl+Shift+колесо — поворот, Ctrl+клік — кілька разів, Esc — скасувати.";
+        else if (_view.Armed != null)
+            text = "Клацніть на місце підпису.\n"
+                + "Shift+колесо — розмір, Ctrl+Shift+колесо — поворот, Ctrl+клік — кілька разів, Esc — скасувати.";
         else if (dirty) text = "Тягніть, щоб посунути; квадратик — розмір, кружечок — поворот; Del — прибрати.\nCtrl+S — зберегти.";
         else text = "Оберіть підпис і клацніть на сторінці. Клавіші 1–9 — швидкий вибір.";
         if (_hint.Text != text) _hint.Text = text;
@@ -324,7 +351,11 @@ class MainForm : Form
         if (_doc == null || _view.Stamps.Count == 0) return false;
         if (Library.Rasterize && Settings.Get("app.rasterwarned", "") == "")
         {
-            if (Ask("Увімкнено «Сторінку в зображення», а файл буде перезаписано. Текст підписаних сторінок уже не можна буде виділити чи знайти, і повернути його з цього файлу не вийде.\n\nЩоб зберегти оригінал, натисніть «Ні» та виберіть «Зберегти як…».\n\nПерезаписати? (Більше не питатиму.)", MessageBoxButtons.YesNo) != DialogResult.Yes) return false;
+            const string Question = "Увімкнено «Сторінку в зображення», а файл буде перезаписано. "
+                + "Текст підписаних сторінок уже не можна буде виділити чи знайти, і повернути його з цього файлу не вийде.\n\n"
+                + "Щоб зберегти оригінал, натисніть «Ні» та виберіть «Зберегти як…».\n\n"
+                + "Перезаписати? (Більше не питатиму.)";
+            if (Ask(Question, MessageBoxButtons.YesNo) != DialogResult.Yes) return false;
             Settings.Set("app.rasterwarned", "1");
         }
         return SaveTo(_path);
@@ -345,7 +376,8 @@ class MainForm : Form
 
     private bool SaveTo(string target)
     {
-        if (_doc.HasDigitalSignature && Ask("У цьому PDF вже є електронний підпис (КЕП/ЕЦП). Після додавання зображення він стане недійсним.\n\nУсе одно зберегти?", MessageBoxButtons.YesNo) != DialogResult.Yes)
+        const string Question = "У цьому PDF вже є електронний підпис (КЕП/ЕЦП). Після додавання зображення він стане недійсним.\n\nУсе одно зберегти?";
+        if (_doc.HasDigitalSignature && Ask(Question, MessageBoxButtons.YesNo) != DialogResult.Yes)
             return false;
         PdfDoc check = null;
         try
@@ -358,7 +390,8 @@ class MainForm : Form
         catch (Exception ex)
         {
             check?.Dispose();
-            Error($"Не вдалося зберегти файл. Можливо, він відкритий в іншій програмі або доступний лише для читання — спробуйте «Зберегти як…».\n\n{ex.Message}");
+            Error("Не вдалося зберегти файл. Можливо, він відкритий в іншій програмі або доступний лише для читання — "
+                + $"спробуйте «Зберегти як…».\n\n{ex.Message}");
             return false;
         }
         _path = target;
@@ -391,7 +424,11 @@ class MainForm : Form
     private void Arm(int index)
     {
         if (index < 0 || index >= _library.Items.Count) return;
-        if (_doc == null) { SyncList(); return; }
+        if (_doc == null)
+        {
+            SyncList();
+            return;
+        }
         _view.Armed = _library.Items[index];
         _view.Focus();
     }
@@ -417,7 +454,8 @@ class MainForm : Form
         e.Graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
         e.Graphics.DrawImage(signature.Image, rect.X + (rect.Width - width) / 2, rect.Y + (rect.Height - height) / 2, width, height);
         string name = e.Index < 9 ? $"{e.Index + 1}.  {signature.Name}" : signature.Name;
-        TextRenderer.DrawText(e.Graphics, name, Font, text, Color.FromArgb(50, 50, 50), TextFormatFlags.EndEllipsis | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix);
+        TextRenderer.DrawText(e.Graphics, name, Font, text, Color.FromArgb(50, 50, 50),
+            TextFormatFlags.EndEllipsis | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix);
         using var pen = new Pen(Color.Gainsboro);
         e.Graphics.DrawLine(pen, e.Bounds.Left, e.Bounds.Bottom - 1, e.Bounds.Right, e.Bounds.Bottom - 1);
     }
@@ -478,7 +516,8 @@ class MainForm : Form
                 bool white = false;
                 using (Bitmap bitmap = Library.ReadImage(file))
                     if (!Library.HasTransparency(bitmap))
-                        white = Ask($"«{Path.GetFileName(file)}» має непрозорий фон, він закриє текст під підписом.\n\nПрибрати білий фон?", MessageBoxButtons.YesNo) == DialogResult.Yes;
+                        white = Ask($"«{Path.GetFileName(file)}» має непрозорий фон, він закриє текст під підписом.\n\nПрибрати білий фон?",
+                            MessageBoxButtons.YesNo) == DialogResult.Yes;
                 last = _library.Add(file, white);
             }
             catch (Exception ex) { Error($"Не вдалося додати «{Path.GetFileName(file)}».\n\n{ex.Message}"); }
@@ -518,7 +557,8 @@ class MainForm : Form
             var images = new List<string>();
             string pdf = null;
             foreach (string file in files)
-                if (file.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) pdf = file; else if (File.Exists(file)) images.Add(file);
+                if (file.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) pdf = file;
+                else if (File.Exists(file)) images.Add(file);
             if (images.Count > 0) AddImages(images);
             if (pdf != null) OpenFile(pdf);
         });
@@ -533,7 +573,11 @@ class MainForm : Form
 
     private void ToggleShell()
     {
-        try { if (Shell.IsRegistered) Shell.Unregister(); else Shell.Register(); }
+        try
+        {
+            if (Shell.IsRegistered) Shell.Unregister();
+            else Shell.Register();
+        }
         catch (Exception ex) { Error($"Не вдалося змінити меню правого кліку.\n\n{ex.Message}"); }
     }
 }
@@ -556,10 +600,17 @@ static class Prompt
         form.MinimizeBox = form.MaximizeBox = form.ShowInTaskbar = false;
         form.StartPosition = FormStartPosition.CenterParent;
         form.ClientSize = new Size(360, 112);
-        caption.Text = label; caption.SetBounds(12, 12, 336, 20);
-        box.Text = value; box.SetBounds(12, 36, 336, 24); box.UseSystemPasswordChar = secret;
-        ok.Text = "OK"; ok.DialogResult = DialogResult.OK; ok.SetBounds(172, 72, 84, 28);
-        cancel.Text = "Скасувати"; cancel.DialogResult = DialogResult.Cancel; cancel.SetBounds(264, 72, 84, 28);
+        caption.Text = label;
+        caption.SetBounds(12, 12, 336, 20);
+        box.Text = value;
+        box.SetBounds(12, 36, 336, 24);
+        box.UseSystemPasswordChar = secret;
+        ok.Text = "OK";
+        ok.DialogResult = DialogResult.OK;
+        ok.SetBounds(172, 72, 84, 28);
+        cancel.Text = "Скасувати";
+        cancel.DialogResult = DialogResult.Cancel;
+        cancel.SetBounds(264, 72, 84, 28);
         form.Controls.AddRange([caption, box, ok, cancel]);
         form.AcceptButton = ok;
         form.CancelButton = cancel;

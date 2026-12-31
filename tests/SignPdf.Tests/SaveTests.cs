@@ -131,16 +131,12 @@ public class SaveTests
     }
 
     [Theory, InlineData(null), InlineData("wrong")]
-    public void Wrong_password_is_reported(string password)
-    {
+    public void Wrong_password_is_reported(string password) =>
         Assert.Throws<PdfPasswordException>(() => new PdfDoc(TestPdf.Build(password: TestPdf.Password), password));
-    }
 
     [Fact]
-    public void Damaged_file_is_reported()
-    {
+    public void Damaged_file_is_reported() =>
         Assert.Throws<InvalidDataException>(() => new PdfDoc("not a pdf"u8.ToArray(), null));
-    }
 
     private static byte[] Save(byte[] source, string name, List<Stamp> stamps, int rasterDpi)
     {
@@ -166,7 +162,8 @@ public class SaveTests
         for (int i = 0; i < first.Length; i += 4)
         {
             if (first[i] == second[i] && first[i + 1] == second[i + 1] && first[i + 2] == second[i + 2]) continue;
-            if (area.Contains(i / 4 % width, i / 4 / width)) inside++; else outside++;
+            if (area.Contains(i / 4 % width, i / 4 / width)) inside++;
+            else outside++;
         }
         return (inside, outside);
     }

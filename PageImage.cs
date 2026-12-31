@@ -26,7 +26,12 @@ static class PageImage
             {
                 int src = (y * width + x) * 4, dst = y * stride + x * bpp;
                 if (gray) raw[dst] = px[src + 1];
-                else { raw[dst] = px[src]; raw[dst + 1] = px[src + 1]; raw[dst + 2] = px[src + 2]; }
+                else
+                {
+                    raw[dst] = px[src];
+                    raw[dst + 1] = px[src + 1];
+                    raw[dst + 2] = px[src + 2];
+                }
             }
 
         byte[] jpeg = Jpeg(bmp, JpegQuality);
